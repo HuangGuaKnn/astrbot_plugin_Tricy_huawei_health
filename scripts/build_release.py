@@ -39,6 +39,7 @@ ROOT_FILES = (
     "CHANGELOG_v0.4.1.md",
     "CHANGELOG_v0.4.2.md",
     "CHANGELOG_v0.5.0.md",
+    "CHANGELOG_v0.6.0.md",
     "LICENSE",
     "README.md",
     "logo.png",

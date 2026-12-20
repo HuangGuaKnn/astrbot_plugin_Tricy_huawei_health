@@ -1,8 +1,8 @@
 # 华为运动健康 · AstrBot 插件
 
-版本：v0.5.4
+版本：v0.6.0
 
-> 各版本变更见 [Releases](https://github.com/HuangGuaKnn/astrbot_plugin_Tricy_huawei_health/releases) 与 [CHANGELOG_v0.4.1.md](CHANGELOG_v0.4.1.md)、[CHANGELOG_v0.4.2.md](CHANGELOG_v0.4.2.md)、[CHANGELOG_v0.5.0.md](CHANGELOG_v0.5.0.md)。
+> 本版变更见 [v0.6.0 更新记录](CHANGELOG_v0.6.0.md)。历史版本见 [Releases](https://github.com/HuangGuaKnn/astrbot_plugin_Tricy_huawei_health/releases)。
 
 把华为运动健康**网页端**的睡眠 / 静息心率 / HRV / 运动记录 / 跑力数据接进 AstrBot，
 按需查询睡眠、心率、HRV 等健康数据。
@@ -77,7 +77,7 @@ WebUI 的 `/status` 也会在 `permission.invalid_umos` 里回显，便于当场
 | `browser_path` | 浏览器路径，留空自动探测 Edge / Chrome |
 | `headless` | 无头模式（默认开） |
 | `token_ttl` | accessToken 缓存秒数（默认 3000） |
-| `data_ttl` | 数据缓存秒数（默认 600）；**设为 0 = 彻底不缓存**（连总览/运动能力都现取） |
+| `data_ttl` | 单项、总览、运动能力和个人纪录共用的缓存秒数（默认 600）。**设为 0 时不读写健康数据缓存** |
 | `warmup` | 启动时后台预热 token（默认开；**开启后插件启动 8 秒会自己起一次浏览器**） |
 | `login_daily_limit` | 账号密码模式每日自动登录**失败**次数上限（默认 3，成功不计入） |
 | `timezone` | 日期边界与取数时间使用的时区偏移（默认 `+0800`，也支持 `+08:00`、`UTC`、`Z`） |
@@ -88,12 +88,12 @@ WebUI 的 `/status` 也会在 `permission.invalid_umos` 里回显，便于当场
 并发查询会复用最多 3 个 HTTP 会话，并限制排队、重试与整体等待时间。同一数据项的并发请求共用一次取数，刷新或切换账号后不会复用旧请求的结果。
 
 Cookie 文件由插件维护：`data/plugin_data/astrbot_plugin_Tricy_huawei_health/hw_cookies.json`。新保存的内容为密文，文件名中的 `.json` 仅为兼容旧版本；请通过 WebUI 导入，勿手动覆盖密文文件。
-（配置里的分项 cookie 或旧版 `cookie_json` 有内容时**会写入**这个文件；文件已存在且配置没变时不会覆盖）
 
-> **配置导入的判重规则**：插件启动时会把「配置里那六条」算一个指纹存在
-> `hw_cookies.json.config_applied`。指纹没变就跳过导入（保住认证回写的滚续 cookie）；
-> 指纹变了才应用，并**替换**旧 Cookie 集合，避免混入其他账号的辅助会话。WebUI 显式导入也采用替换；请提供完整必要项 CASTGC 和 sid。
-> 想强制以配置为准：删掉 `.config_applied` 文件，或改一下任意一条 cookie 值。
+> **旧版配置与清除操作**
+>
+> 启动时，插件比对旧版 `cookie_json` 和六个分项合并后的指纹。仅在内容变化时导入，保留认证期间更新的 Cookie。清除 Cookie 会删除本机 Cookie 文件、令牌和健康缓存，并清空原始配置中的七项。已保存的账号密码会保留。
+>
+> 请保留 `hw_cookies.json.config_applied` 指纹文件。即使旧配置从备份恢复，未变化的 Cookie 也不会再次导入。需要恢复或更换会话时，在控制台「设置」里显式导入，至少同时提供 CASTGC 和 sid。新导入会替换整套 Cookie。
 
 ---
 
@@ -128,10 +128,14 @@ Cookie 文件由插件维护：`data/plugin_data/astrbot_plugin_Tricy_huawei_hea
 | 存储保护 | 显示 Windows DPAPI / AES-256-GCM、主密钥来源及未配置或已锁定状态；不显示密钥或密钥路径 |
 | 操作 | 清缓存并重新认证 · 刷新状态 |
 | 数据概览 | 9 项数据的取数结果 + 取数时间 |
-| 清除 Cookie | 一键清除登录态（Cookie 导入已统一到设置页，登录页只保留明细） |
+| 清除 Cookie | 二次确认后清除本机 Cookie 和旧配置副本，保留已保存的账号密码 |
 
 技术：走 AstrBot 的 bridge SDK（`window.AstrBotPluginPage`），iframe 内用 bridge、
-独立窗口降级直连 `/api/v1/plugins/extensions/<plugin>/page/...`；主题跟随系统并支持手动切换。
+独立窗口直连 `/api/v1/plugins/extensions/<plugin>/page/...`。主题可在自动、浅色和深色间切换。内嵌页禁用本地存储时，选择只保留到当前页面关闭或刷新。
+
+在「登录」页，没有可用账号密码时会默认使用可见窗口手动登录，此窗口打开在运行 AstrBot 的设备上。已经导入有效 Cookie 的用户可以直接查询。后台密码认证成功并核实账号归属后，当前查询会在原时间预算内自动重读一次。切换账号、清除凭据、重新认证或修改查询设置会清空页面概览和取数时间，请按需重新拉取。
+
+保存设置时遇到写盘错误，请排查配置目录的可写权限或可用空间后重试。若提示 Cookie 已更新但配置未保存，请重新提交完整 Cookie。若提示清除未完成，请重试清除。恢复前查询可能暂停。
 
 登录相关的非敏感选项保存在插件数据目录的 `login_config.json`（包含模式和 `auto_trust`）。
 账号密码不会写入插件配置、WebUI 状态或日志。Windows 使用 DPAPI，非 Windows 使用 AES-256-GCM 与外部主密钥。账号密码模式支持无头自动填充、验证码 WebUI 介入和可选的可见窗口兜底，并带跨重启的失败次数限制与失败冷却。

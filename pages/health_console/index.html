@@ -6,7 +6,7 @@
 <title>华为运动健康 · 控制面板</title>
 <style>
   :root{
-    --bg:#fafafa; --panel:#fff; --line:#e4e4e7; --fg:#18181b; --muted:#71717a;
+    --bg:#fafafa; --panel:#fff; --line:#e4e4e7; --fg:#18181b; --muted:#676771;
     --accent:#2563eb; --ok:#15803d; --warn:#b45309; --err:#b91c1c; --code:#f4f4f5; --bar-bg:rgba(250,250,250,.92);
   }
   @media (prefers-color-scheme: dark){
@@ -15,7 +15,7 @@
   }
   html[data-theme="dark"]{ --bg:#0f0f11; --panel:#17171a; --line:#2a2a30; --fg:#e9e9ec; --muted:#8f8f99;
            --accent:#6ea8fe; --ok:#4ade80; --warn:#fbbf24; --err:#f87171; --code:#1e1e22; --bar-bg:rgba(15,15,17,.94); }
-  html[data-theme="light"]{ --bg:#fafafa; --panel:#fff; --line:#e4e4e7; --fg:#18181b; --muted:#71717a;
+  html[data-theme="light"]{ --bg:#fafafa; --panel:#fff; --line:#e4e4e7; --fg:#18181b; --muted:#676771;
            --accent:#2563eb; --ok:#15803d; --warn:#b45309; --err:#b91c1c; --code:#f4f4f5; --bar-bg:rgba(250,250,250,.92); }
 
   *{box-sizing:border-box}
@@ -74,10 +74,28 @@ header{display:flex;align-items:baseline;gap:10px;margin-bottom:4px;position:sti
     transition:border-color .12s,color .12s}
   button.act:hover{border-color:var(--accent);color:var(--accent)}
   button.act[disabled]{opacity:.5;cursor:default}
-  button.act.primary{background:var(--accent);border-color:var(--accent);color:#fff}
-  button.act.primary:hover{opacity:.9;color:#fff}
+  button.act.primary{background:var(--accent);border-color:var(--accent);color:var(--panel)}
+  button.act.primary:hover{filter:brightness(.96);color:var(--panel)}
   button.act.danger:hover{border-color:var(--err);color:var(--err)}
   button.act.sm{padding:4px 10px;font-size:12px}
+  button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+  .confirm-dialog{
+    width:min(390px,calc(100% - 28px));max-width:none;max-height:calc(100% - 28px);
+    margin:auto;padding:22px;border:0;border-radius:12px;overflow:auto;
+    background:var(--panel);color:var(--fg);box-shadow:0 14px 46px rgba(0,0,0,.22)
+  }
+  .confirm-dialog::backdrop{background:rgba(12,15,23,.54)}
+  .confirm-dialog h2{font-size:17px;color:inherit;letter-spacing:normal;text-transform:none;margin:0}
+  .confirm-dialog p{margin:8px 0 22px;line-height:1.7;overflow-wrap:anywhere}
+  .confirm-dialog .row{justify-content:flex-end;gap:10px}
+  .confirm-dialog button.act{min-height:40px;min-width:74px;font-size:14px}
+  .confirm-dialog button.act.proceed{color:var(--panel);background:var(--accent);border-color:transparent}
+  .confirm-dialog button.act.proceed.danger{background:var(--err)}
+  .confirm-dialog button.act.proceed:hover{filter:brightness(.93)}
+  @media (max-width:420px){
+    .confirm-dialog{padding:18px}
+    .confirm-dialog button.act{min-height:44px;flex:1 1 auto}
+  }
 
   textarea,input.field-input,.credential-field input,#loginSmsCode{
     background:var(--code);color:var(--fg);border:1px solid var(--line);border-radius:6px;
@@ -181,13 +199,13 @@ header{display:flex;align-items:baseline;gap:10px;margin-bottom:4px;position:sti
 
   /* ---------- toast ---------- */
   #toast{position:fixed;right:16px;bottom:16px;z-index:20;max-width:min(430px,calc(100vw - 32px));
-    background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--accent);
+    background:var(--panel);border:1px solid var(--accent);
     border-radius:8px;padding:10px 14px;font-size:13px;color:var(--fg);
     opacity:0;visibility:hidden;transition:opacity .15s,visibility .15s}
   #toast.show{opacity:1;visibility:visible}
-  #toast.ok{border-left-color:var(--ok)}
-  #toast.err{border-left-color:var(--err)}
-  #toast.warn{border-left-color:var(--warn)}
+  #toast.ok{border-color:var(--ok)}
+  #toast.err{border-color:var(--err)}
+  #toast.warn{border-color:var(--warn)}
 
   @media (max-width:640px){
     body{padding:14px 12px 32px}
@@ -288,10 +306,10 @@ header{display:flex;align-items:baseline;gap:10px;margin-bottom:4px;position:sti
     <div class="card">
       <div class="ovbar">
         <button class="act primary" type="button" id="btnOverview">拉取全部数据</button>
-        <button class="act sm" type="button" id="btnOvToggle">全部展开</button>
+        <button class="act sm" type="button" id="btnOvToggle" disabled>全部展开</button>
         <span class="hint" id="ovAt" style="margin:0"></span>
       </div>
-      <div class="msg" id="ovMsg"></div>
+      <div class="msg" id="ovMsg" role="status"></div>
       <div id="overview" class="ovgrid">
         <p class="hint" style="margin:0">点「拉取全部数据」，把已接入的各类数据一次拉齐。默认只展开前三项，点标题可逐张折叠。</p>
       </div>
@@ -340,7 +358,7 @@ header{display:flex;align-items:baseline;gap:10px;margin-bottom:4px;position:sti
     <h2>手动登录</h2>
     <div class="card">
       <div class="hint" style="margin-top:0">
-        默认使用已加密保存的凭据做<b>无头自动登录</b>（不弹窗口）；需要自己输账号密码时，取消勾选「无头自动登录」即可。
+        手动登录会在运行 AstrBot 的设备上打开浏览器。保存可用的账号密码后，也可以选择<b>无头自动登录</b>。
         遇到手机验证码时，可以把 4~8 位验证码填到这里提交。账号密码和验证码不会写入状态或日志。
       </div>
       <div class="row" style="margin-top:10px">
@@ -348,9 +366,10 @@ header{display:flex;align-items:baseline;gap:10px;margin-bottom:4px;position:sti
         <button class="act danger" type="button" id="btnLoginCancel" disabled>取消登录</button>
         <button class="act sm" type="button" id="btnLoginStatus">刷新登录状态</button>
         <label class="hint" style="margin:0"><input type="checkbox" id="loginAutoTrust" checked> 自动信任此浏览器</label>
-        <label class="hint" style="margin:0"><input type="checkbox" id="loginUseAuto" checked> 无头自动登录</label>
+        <label class="hint" style="margin:0"><input type="checkbox" id="loginUseAuto" disabled aria-describedby="loginModeHint"> 无头自动登录</label>
         <label class="hint" style="margin:0"><input type="checkbox" id="loginVisibleFallback"> 自动失败时打开可见窗口</label>
       </div>
+      <p class="hint" id="loginModeHint" role="status">正在检查本机凭据…</p>
       <div class="login-state">
         <span class="left" id="loginState">未开始</span>
         <span class="deadline" id="loginDeadline"></span>
@@ -386,7 +405,7 @@ header{display:flex;align-items:baseline;gap:10px;margin-bottom:4px;position:sti
         Cookie 字段是本次安全导入入口：请同时重新填写 CASTGC 与 sid，其他 Cookie 也需随这份完整登录态一起提交，或使用包含二者的完整 JSON。
         留空表示不修改；只改其他设置不会导入 Cookie。导入成功后，七项 Cookie 配置值会清空，登录态只保存在加密文件中；清除登录态请使用「登录」页的「清除 cookie」。
       </p>
-      <div class="msg" id="cfgMsg"></div>
+      <div class="msg" id="cfgMsg" role="status"></div>
     </div>
     <div id="cfgForm">
       <p class="hint">正在等待配置读取…</p>
@@ -409,6 +428,16 @@ header{display:flex;align-items:baseline;gap:10px;margin-bottom:4px;position:sti
 </div>
 
 <div id="toast" role="status" aria-live="polite"></div>
+<dialog class="confirm-dialog" id="confirmDialog" aria-labelledby="confirmTitle" aria-describedby="confirmText">
+  <form method="dialog">
+    <h2 id="confirmTitle"></h2>
+    <p id="confirmText"></p>
+    <div class="row">
+      <button class="act" id="confirmCancel" value="cancel" autofocus>取消</button>
+      <button class="act proceed" id="confirmAccept" value="accept"></button>
+    </div>
+  </form>
+</dialog>
 
 <!-- bridge SDK：AstrBot 会在响应时把它重写成带 asset_token 的完整 URL -->
 <script src="/api/plugin/page/bridge-sdk.js"></script>
@@ -443,6 +472,38 @@ function setMsg(node, text, cls){
   node.textContent = text || "";
 }
 function inIframe(){ try{ return window.self !== window.top; }catch(e){ return true; } }
+
+// AstrBot 的插件 iframe 禁用了原生弹窗。页内对话框保留焦点管理与 Esc 取消。
+let confirming = false;
+function askBeforeChange(title, detail, label, destructive = true){
+  const dialog = $("confirmDialog");
+  if(confirming || dialog.open) return Promise.resolve(false);
+  if(typeof dialog.showModal !== "function"){
+    toast("当前浏览器不支持页内确认，请更新浏览器后重试。", "err");
+    return Promise.resolve(false);
+  }
+  const trigger = document.activeElement;
+  $("confirmTitle").textContent = title;
+  $("confirmText").textContent = detail;
+  $("confirmAccept").textContent = label;
+  $("confirmAccept").classList.toggle("danger", destructive);
+  dialog.returnValue = "cancel";
+  confirming = true;
+  return new Promise(resolve => {
+    const finish = () => {
+      confirming = false;
+      if(trigger && trigger.isConnected) trigger.focus({preventScroll:true});
+      resolve(dialog.returnValue === "accept");
+    };
+    dialog.addEventListener("close", finish, {once:true});
+    try{ dialog.showModal(); }
+    catch(e){
+      dialog.removeEventListener("close", finish);
+      finish();
+      toast("确认框打开失败，请重新打开控制台。", "err");
+    }
+  });
+}
 
 /* 折叠箭头：内联 SVG，不用字符图标。 */
 function chevron(){
@@ -574,7 +635,35 @@ async function callApi(path, method, body){
   return directApi(path, method, body);
 }
 const apiGet = p => callApi(p, "GET");
-const apiPost = (p, b) => callApi(p, "POST", b);
+let accountChange = 0;
+let changingAccount = false;
+let loginActive = false;
+const querySettings = new Set(["client_id", "api_version", "timezone", "data_ttl", "token_ttl",
+                               "browser_path", "headless", "page_timeout"]);
+async function apiPost(path, body){
+  const changesData = ["credentials", "cookie/import", "cookie/clear", "refresh", "login/start"].includes(path)
+    || (path === "config" && Object.keys(body.values || {}).some(k => isSensitive(k) || querySettings.has(k)));
+  if(!changesData) return callApi(path, "POST", body);
+  if(changingAccount) throw new Error("登录状态正在更新，请稍后重试。");
+  // 即使网络中断，服务器也可能已经更换账号。发送请求前就让旧页面和在途结果失效。
+  changingAccount = true;
+  accountChange++;
+  resetOverview();
+  try{
+    return await callApi(path, "POST", body);
+  }finally{
+    changingAccount = false;
+    syncOverviewButtons();
+    if(path !== "config"){
+      if(!DIRTY.size){
+        CFG.loaded = false;
+        if(activeTab === "config") ensureConfig();
+      }else{
+        setMsg($("cfgMsg"), "登录状态已更新，请核对未保存的修改后再提交。", "info");
+      }
+    }
+  }
+}
 
 async function selectMode(force){
   DIAG.hasBridge = (typeof window.AstrBotPluginPage !== "undefined") || (typeof window.AstrBotPluginView !== "undefined");
@@ -654,11 +743,11 @@ function applyTheme(t){
 function initTheme(){
   let t = "auto";
   try{ t = localStorage.getItem("hw_health_theme") || "auto"; }catch(e){}
+  if(!["auto", "light", "dark"].includes(t)) t = "auto";
   applyTheme(t);
   $("themeBtn").onclick = () => {
-    let cur = "auto";
-    try{ cur = localStorage.getItem("hw_health_theme") || "auto"; }catch(e){}
-    applyTheme(cur === "auto" ? "light" : cur === "light" ? "dark" : "auto");
+    t = t === "auto" ? "light" : t === "light" ? "dark" : "auto";
+    applyTheme(t);
   };
 }
 
@@ -800,8 +889,12 @@ function renderStatus(d){
 }
 
 async function loadStatus(silent){
+  const change = accountChange;
+  const request = ++statusRequest;
   try{
     const d = unwrap(await apiGet("status"));
+    if(change !== accountChange || request !== statusRequest || changingAccount) return;
+    if(overviewRevision && d && d.data_revision && overviewRevision !== d.data_revision) resetOverview();
     renderStatus(d || {});
     if(!silent) setMsg($("opMsg"), "状态已刷新", "ok");
   }catch(e){
@@ -811,6 +904,26 @@ async function loadStatus(silent){
 }
 
 /* ---------- 数据概览 ---------- */
+let statusRequest = 0;
+let overviewRequest = 0;
+let overviewRevision = "";
+let loadingOverview = false;
+function syncOverviewButtons(){
+  const busy = changingAccount || loginActive || loadingOverview;
+  $("btnOverview").disabled = busy;
+  $("btnOverviewQuick").disabled = busy;
+}
+function resetOverview(){
+  overviewRequest++;
+  overviewRevision = "";
+  loadingOverview = false;
+  $("overview").replaceChildren();
+  $("ovAt").textContent = "";
+  setMsg($("ovMsg"), "账号或查询设置已变化，请重新拉取数据。", "info");
+  syncOvToggle();
+  syncOverviewButtons();
+}
+
 function collapseCard(card, collapsed){
   card.classList.toggle("collapsed", collapsed);
 }
@@ -819,6 +932,7 @@ function syncOvToggle(){
   const cards = $all("#overview .ovcard");
   const btn = $("btnOvToggle");
   if(!btn) return;
+  btn.disabled = !cards.length;
   const anyOpen = cards.some(c => !c.classList.contains("collapsed"));
   btn.textContent = anyOpen ? "全部收起" : "全部展开";
 }
@@ -855,32 +969,40 @@ function renderOverview(d){
 }
 
 async function doOverview(){
-  const b = $("btnOverview");
-  const bq = $("btnOverviewQuick");
-  if(b) b.disabled = true;
-  if(bq) bq.disabled = true;
+  if(changingAccount || loginActive || loadingOverview) return;
+  const request = ++overviewRequest;
+  loadingOverview = true;
+  overviewRevision = "";
+  syncOverviewButtons();
+  $("ovAt").textContent = "";
   switchTab("data");
   setMsg($("ovMsg"), "正在从华为云端拉取全部数据…（首次可能需要 30 秒走一次自动认证）", "info");
   $("overview").replaceChildren(el("p", "hint", "取数中…"));
+  syncOvToggle();
   try{
     const d = unwrap(await apiGet("overview")) || {};
+    if(request !== overviewRequest) return;
+    overviewRevision = d.data_revision || "";
     renderOverview(d);
     setMsg($("ovMsg"), "取数完成", "ok");
     pushLog("ok", "数据概览已拉取");
     loadStatus(true);
   }catch(e){
+    if(request !== overviewRequest) return;
     $("overview").replaceChildren(el("p", "hint", "取数失败。"));
     setMsg($("ovMsg"), "取数失败：" + e.message, "err");
   }finally{
-    if(b) b.disabled = false;
-    if(bq) bq.disabled = false;
-    renderDiag();
+    if(request === overviewRequest){
+      loadingOverview = false;
+      syncOverviewButtons();
+      renderDiag();
+    }
   }
 }
 
 async function doRefresh(){
   // §5.2：清缓存属于危险操作，必须二次确认。
-  if(!confirm("确定清空 token 与已缓存的健康数据并重新认证？\n下次取数需要重新走一次认证（首次约 30 秒）。")) return;
+  if(!await askBeforeChange("清空缓存并重新认证？", "将清除本地令牌和健康数据缓存，随后重新登录。首次认证可能需要约 30 秒。", "重新认证", false)) return;
   const b = $("btnRefresh"); b.disabled = true;
   setMsg($("opMsg"), "正在清缓存并重新认证…", "info");
   try{
@@ -910,6 +1032,21 @@ async function doRepairAccountSwitch(){
 /* ---------- 账号登录 ---------- */
 let loginPollTimer = null;
 let loginAutoTouched = false;
+let passwordReady = false;
+let preferAuto = true;
+let loginRequest = 0;
+let credentialsRequest = 0;
+
+function syncLoginMode(){
+  const auto = $("loginUseAuto");
+  auto.disabled = !passwordReady || loginActive;
+  if(!passwordReady) auto.checked = false;
+  else if(!loginAutoTouched) auto.checked = preferAuto;
+  $("loginVisibleFallback").disabled = !auto.checked || loginActive;
+  $("loginModeHint").textContent = passwordReady
+    ? (auto.checked ? "将使用已保存的凭据在后台登录。" : "将在运行 AstrBot 的设备上打开浏览器，由你手动登录。")
+    : "当前没有可用的账号密码。可以手动登录，也可以继续使用已导入的 Cookie。";
+}
 
 function renderLoginStatus(d){
   d = d || {};
@@ -924,6 +1061,17 @@ function renderLoginStatus(d){
   $("loginDeadline").textContent = left > 0 ? "剩余 " + left + " 秒" : "";
   $("loginHint").textContent = d.message || "登录会话只允许同时存在一个。";
   const active = !["IDLE", "DONE", "FAILED"].includes(state);
+  if(active !== loginActive){
+    loginActive = active;
+    resetOverview();
+    if(!active){
+      loadStatus(true);
+      if(!DIRTY.size){
+        CFG.loaded = false;
+        if(activeTab === "config") ensureConfig();
+      }
+    }
+  }
   $("btnLoginStart").disabled = active;
   $("btnLoginCancel").disabled = !active;
   const need = d.need || {};
@@ -932,7 +1080,8 @@ function renderLoginStatus(d){
   $all("[data-login-trust]").forEach(btn => { btn.disabled = !need.trust; });
   if(typeof d.auto_trust === "boolean") $("loginAutoTrust").checked = d.auto_trust;
   // 未手动改过时跟随服务端保存的偏好；用户改过就不再覆盖，避免 2 秒轮询把勾选弹回去。
-  if(typeof d.prefer_auto === "boolean" && !loginAutoTouched) $("loginUseAuto").checked = d.prefer_auto;
+  if(typeof d.prefer_auto === "boolean") preferAuto = d.prefer_auto;
+  syncLoginMode();
   if(typeof d.daily_limit === "number"){
     const used = Number(d.daily_used || 0), limit = Number(d.daily_limit || 0);
     $("loginQuota").textContent = limit > 0
@@ -958,8 +1107,11 @@ function renderLoginStatus(d){
 }
 
 async function loadLoginStatus(silent){
+  const change = accountChange;
+  const request = ++loginRequest;
   try{
     const d = unwrap(await apiGet("login/status")) || {};
+    if(change !== accountChange || request !== loginRequest || changingAccount) return;
     renderLoginStatus(d);
     if(!silent && d.state) setMsg($("loginMsg"), "登录状态已刷新", "ok");
   }catch(e){
@@ -969,17 +1121,19 @@ async function loadLoginStatus(silent){
 
 async function doLoginStart(){
   const b = $("btnLoginStart"); b.disabled = true;
-  setMsg($("loginMsg"), $("loginUseAuto").checked ? "正在启动无头自动登录…" : "正在启动可见浏览器…", "info");
+  const useAuto = passwordReady && $("loginUseAuto").checked;
+  setMsg($("loginMsg"), useAuto ? "正在启动无头自动登录…" : "正在启动可见浏览器…", "info");
   try{
     const d = unwrap(await apiPost("login/start", {
-      mode:$("loginUseAuto").checked ? "auto" : "manual",
+      mode:useAuto ? "auto" : "manual",
       auto_trust:$("loginAutoTrust").checked,
       allow_visible_fallback:$("loginVisibleFallback").checked,
-      prefer_auto:$("loginUseAuto").checked,
+      prefer_auto:passwordReady ? useAuto : undefined,
     })) || {};
     renderLoginStatus(d);
-    setMsg($("loginMsg"), $("loginUseAuto").checked ? "自动登录已启动，等待页面结果" : "浏览器已启动，请按窗口提示完成登录", "ok");
+    setMsg($("loginMsg"), useAuto ? "自动登录已启动，等待页面结果" : "浏览器已启动，请按窗口提示完成登录", "ok");
   }catch(e){
+    b.disabled = false;
     setMsg($("loginMsg"), "登录启动失败：" + e.message, "err");
     loadLoginStatus(true);
   }finally{ renderDiag(); }
@@ -1032,6 +1186,9 @@ function renderCredentialsStatus(d){
   }
   const modeText = d.mode === "password" ? "账号密码模式" : "Cookie 模式";
   const state = d.state || (d.password_set ? "ok" : "absent");
+  passwordReady = !!d.password_set && state === "ok" && d.available !== false && storage.available !== false;
+  if(!passwordReady) loginAutoTouched = false;
+  syncLoginMode();
   // 不再把「文件损坏 / 被占用」谎报成「未保存」——否则用户会反复保存却永远登不上。
   if(state === "corrupt" || state === "locked" || state === "unavailable"){
     $("credentialState").textContent = modeText + " · " + (d.error || "凭据不可用");
@@ -1047,8 +1204,11 @@ function renderCredentialsStatus(d){
 }
 
 async function loadCredentialsStatus(silent){
+  const change = accountChange;
+  const request = ++credentialsRequest;
   try{
     const d = unwrap(await apiGet("credentials/status")) || {};
+    if(change !== accountChange || request !== credentialsRequest || changingAccount) return;
     renderCredentialsStatus(d);
     if(!silent) setMsg($("credentialMsg"), "凭据状态已刷新", "ok");
   }catch(e){
@@ -1078,7 +1238,7 @@ async function doCredentialSave(){
 }
 
 async function doCredentialClear(){
-  if(!confirm("确定清除本机保存的账号密码凭据？")) return;
+  if(!await askBeforeChange("清除账号密码？", "将删除本机加密保存的凭据并清空缓存，登录方式切换为 Cookie。", "清除凭据")) return;
   const b = $("btnCredentialClear"); b.disabled = true;
   try{
     const d = unwrap(await apiPost("credentials", {clear:true})) || {};
@@ -1105,7 +1265,7 @@ function gotoCookieImport(){
 }
 
 async function doClear(){
-  if(!confirm("确定清除 cookie 文件？清除后需要重新导入才能取数。")) return;
+  if(!await askBeforeChange("清除 Cookie？", "将删除本机 Cookie 和原始配置中的副本。已保存的账号密码会保留。仅使用 Cookie 时，需要重新导入或登录。", "清除 Cookie")) return;
   const b = $("btnClear"); b.disabled = true;
   try{
     const d = unwrap(await apiPost("cookie/clear", {})) || {};
@@ -1123,7 +1283,7 @@ async function doClear(){
    - 保存只发脏字段；成功后用响应里的 values/meta 刷新
    ================================================================ */
 
-const CFG = { values: {}, schema: {}, meta: {}, revision: "", loaded: false, loading: false };
+const CFG = { values: {}, schema: {}, meta: {}, revision: "", loaded: false, loading: false, saving: false };
 const DIRTY = new Map();   // 叶子路径 -> 待提交值
 const CTRL = new Map();    // 叶子路径 -> 控件适配器 {set, get, markErr, clearErr}
 
@@ -1188,7 +1348,11 @@ function markDirtyUI(){
   const node = $("cfgDirty");
   if(node) node.textContent = n ? ("未保存修改 " + n + " 项") : "";
   const btn = $("btnCfgSave");
-  if(btn) btn.disabled = n === 0;
+  const busy = CFG.saving || CFG.loading;
+  if(btn) btn.disabled = n === 0 || busy || !CFG.loaded;
+  $("btnCfgReload").disabled = busy;
+  $("btnCfgReset").disabled = !n || busy;
+  $("cfgForm").inert = busy;
 }
 function setDirty(path, value){
   DIRTY.set(path, value);
@@ -1483,6 +1647,9 @@ const COOKIE_PART_PATHS = [
 ];
 
 function detectCookieMode(){
+  // 失败后保留编辑内容时，以未提交的输入为准，别把 JSON 模式切回分项。
+  if(DIRTY.has(COOKIE_JSON_PATH)) return "json";
+  if(COOKIE_PART_PATHS.some(key => DIRTY.has(key))) return "parts";
   // 哪组已配置就用哪组；都没配置时默认「分项」（分项是推荐路径，不用整段复制）。
   const partConfigured = COOKIE_PART_PATHS.some(key => hasValue(key));
   const jsonConfigured = hasValue(COOKIE_JSON_PATH);
@@ -1666,12 +1833,18 @@ function validateTimezone(values){
   return null;
 }
 
-async function fetchConfig(keepDirty){
+async function fetchConfig(keepDirty, notice = ""){
   if(CFG.loading) return;
+  const change = accountChange;
   CFG.loading = true;
+  markDirtyUI();
   setMsg($("cfgMsg"), "正在读取插件配置…", "info");
   try{
     const d = unwrap(await apiGet("config")) || {};
+    if(change !== accountChange || changingAccount){
+      CFG.loaded = false;
+      return;
+    }
     CFG.values = (d.values && typeof d.values === "object") ? d.values : {};
     CFG.schema = (d.schema && typeof d.schema === "object") ? d.schema : {};
     CFG.meta = (d.meta && typeof d.meta === "object") ? d.meta : {};
@@ -1679,22 +1852,22 @@ async function fetchConfig(keepDirty){
     CFG.loaded = true;
     if(!keepDirty) DIRTY.clear();
     renderConfig();
-    if(!keepDirty) setMsg($("cfgMsg"), "", "info");
+    setMsg($("cfgMsg"), notice, notice ? "err" : "info");
     clearFieldErrors();
     pushLog("ok", "配置已读取（schema " + Object.keys(CFG.schema).length + " 个顶层项）");
   }catch(e){
-    CFG.loaded = false;
     setMsg($("cfgMsg"), "配置读取失败：" + e.message, "err");
     pushLog("err", "配置读取失败：" + e.message);
   }finally{
     CFG.loading = false;
+    if(change !== accountChange && !changingAccount && activeTab === "config") ensureConfig();
     markDirtyUI();
     renderDiag();
   }
 }
 
 function ensureConfig(){
-  if(!CFG.loaded && !CFG.loading) fetchConfig(false);
+  if(!CFG.loaded && !CFG.loading && !changingAccount) fetchConfig(DIRTY.size > 0);
 }
 
 function markFieldError(path, message){
@@ -1713,16 +1886,25 @@ function handleSaveError(err){
   const message = (err && err.message) ? err.message : String(err);
   const field = (err && err.field) ? String(err.field) : "";
   const status = (err && err.httpStatus) ? Number(err.httpStatus) : 0;
+  const retryRevision = err && err.payload && err.payload.retry_revision;
+  if(typeof retryRevision === "string" && retryRevision){
+    CFG.revision = retryRevision;
+    updateCfgState();
+  }
   const stale = (status === 409) || (field === "revision") || /已被其他页面修改|刷新后重试|revision/i.test(message);
   pushLog("err", "保存配置失败：" + message + (field ? "（field=" + field + "）" : ""));
   if(field && field !== "revision") markFieldError(field, message);
   if(stale){
-    setMsg($("cfgMsg"), "配置已被其他页面修改，已自动重新读取最新值；请核对后再次保存。", "err");
-    toast("配置已被其他页面修改，已自动重新读取", "warn");
-    fetchConfig(true);
+    toast("配置或登录状态已变化，正在重新读取", "warn");
+    fetchConfig(true, "已读取最新配置并保留你的修改，请核对后再次保存。");
     return;
   }
-  setMsg($("cfgMsg"), "保存失败：" + message, "err");
+  // 部分宿主只转发错误文案，不包含新的版本号。读回设置，但不自动重发 POST。
+  if(!retryRevision && /配置保存失败|配置副本清理保存失败|配置更新未完成/.test(message)){
+    fetchConfig(true, message + "。已保留你的修改，请核对后重试。");
+  }else{
+    setMsg($("cfgMsg"), "保存失败：" + message, "err");
+  }
   toast("保存失败：" + message, "err");
   renderDiag();
 }
@@ -1749,7 +1931,7 @@ function applySaved(d){
   }
 
   const bits = [];
-  bits.push(applied.length ? "已生效 " + applied.length + " 项" : "没有变化项");
+  bits.push(d.message || (applied.length ? "已生效 " + applied.length + " 项" : "没有变化项"));
   const clampKeys = Object.keys(clamped);
   if(clampKeys.length){
     bits.push("已按上下限调整：" + clampKeys.map(k => k + "=" + clamped[k]).join("、"));
@@ -1758,12 +1940,13 @@ function applySaved(d){
   const line = bits.join(" · ");
   setMsg($("cfgMsg"), line, reloaded.length ? "err" : "ok");
   if(d.message) pushLog("ok", "配置保存：" + d.message);
-  toast((d.message ? d.message + " · " : "") + line, reloaded.length ? "warn" : "ok");
+  toast(line, reloaded.length ? "warn" : "ok");
   loadStatus(true);
   renderDiag();
 }
 
 async function saveConfig(){
+  if(CFG.saving || CFG.loading) return;
   if(!CFG.loaded){ toast("配置还没读取完成", "warn"); return; }
   const payload = buildPayload();
   if(!payload.count){ toast("没有需要保存的修改", "info"); return; }
@@ -1772,8 +1955,8 @@ async function saveConfig(){
   if(cookieError){ handleSaveError(cookieError); return; }
   const tzError = validateTimezone(payload.values);
   if(tzError){ handleSaveError(tzError); return; }
-  const btn = $("btnCfgSave");
-  if(btn) btn.disabled = true;
+  CFG.saving = true;
+  markDirtyUI();
   setMsg($("cfgMsg"), "正在保存…", "info");
   try{
     const resp = await apiPost("config", { values: payload.values, revision: CFG.revision });
@@ -1785,14 +1968,15 @@ async function saveConfig(){
   }catch(e){
     handleSaveError(e);
   }finally{
+    CFG.saving = false;
     markDirtyUI();
     renderDiag();
   }
 }
 
-function abandonDirty(){
+async function abandonDirty(){
   if(!DIRTY.size) return;
-  if(!confirm("确定放弃未保存的修改？")) return;
+  if(!await askBeforeChange("放弃未保存的修改？", "表单会恢复为上次读取的设置，未保存的内容将丢失。", "放弃修改")) return;
   DIRTY.clear();
   clearFieldErrors();
   renderConfig();
@@ -1819,7 +2003,7 @@ function bindAll(){
   };
 
   $("btnLoginStart").onclick = doLoginStart;
-  $("loginUseAuto").addEventListener("change", () => { loginAutoTouched = true; });
+  $("loginUseAuto").addEventListener("change", () => { loginAutoTouched = true; syncLoginMode(); });
   $("btnLoginCancel").onclick = doLoginCancel;
   $("btnLoginStatus").onclick = () => loadLoginStatus(false);
   $("btnLoginSms").onclick = doLoginSms;
@@ -1856,11 +2040,10 @@ if(typeof ResizeObserver === "function"){
   if(headEl) chromeObserver.observe(headEl);
   if(tabsEl) chromeObserver.observe(tabsEl);
 }
-  $("btnCfgReload").onclick = () => {
-    if(DIRTY.size && !confirm("重新读取会丢弃未保存的修改，继续？")) return;
-    DIRTY.clear();
-    CFG.loaded = false;
-    fetchConfig(false);
+  $("btnCfgReload").onclick = async () => {
+    if(CFG.loading || CFG.saving) return;
+    if(DIRTY.size && !await askBeforeChange("重新读取配置？", "读取成功后，当前未保存的内容将被服务器上的配置替换。", "重新读取")) return;
+    await fetchConfig(false);
   };
   $("btnCfgReset").onclick = abandonDirty;
 

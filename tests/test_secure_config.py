@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -213,6 +214,144 @@ class SecureConfigTests(unittest.IsolatedAsyncioTestCase):
         self.assertGreater(self.plugin._data_epoch, old_epoch)
         stale = await self.post({"page_timeout": 101}, revision)
         self.assertEqual(stale["status_code"], 409, stale)
+
+    async def test_sync_saver_is_off_loop_and_same_value_retries_after_io_error(self):
+        cfg = self.config
+        cfg.save_config_async = None
+        loop_thread = threading.get_ident()
+        threads = []
+
+        def save_config(replace_config=None, *, indent=2):
+            threads.append(threading.get_ident())
+            cfg.update(replace_config)
+            if len(threads) == 1:
+                raise OSError("simulated disk error")
+            cfg.flush()  # real 4.26.0 returns None
+
+        cfg.save_config = save_config
+        failed = await self.post({"data_ttl": 42})
+        self.assertEqual(failed["status_code"], 500)
+        self.assertEqual(cfg["data_ttl"], 600)
+        retry = await self.post({"data_ttl": 42}, failed["payload"]["retry_revision"])
+        self.assertEqual(retry["status_code"], 200, retry)
+        self.assertEqual(retry["payload"]["changed"], ["data_ttl"])
+        self.assertEqual(json.loads(Path(cfg.config_path).read_text())["data_ttl"], 42)
+        self.assertFalse(self.plugin._state_error)
+        self.assertEqual(len(threads), 2)
+        self.assertNotIn(loop_thread, threads)
+
+    async def test_permission_remains_restricted_during_uncommitted_write(self):
+        cfg = self.config
+        cfg["permission_settings"] = {"allow_private": False}
+        cfg.flush()
+        entered, release = asyncio.Event(), asyncio.Event()
+        values = {"permission_settings": {"allow_private": True}}
+
+        async def fail(replace_config, **kwargs):
+            cfg.update(replace_config)
+            cfg._save_revision += 1
+            entered.set()
+            await release.wait()
+            raise OSError("simulated disk error")
+
+        with patch.object(cfg, "save_config_async", fail):
+            request_task = asyncio.create_task(self.post(values))
+            try:
+                await asyncio.wait_for(entered.wait(), 3)
+                self.assertFalse(self.plugin._cfg_bool("allow_private", True))
+            finally:
+                release.set()
+            error = await request_task
+        self.assertEqual(error["status_code"], 500)
+        self.assertFalse(cfg["permission_settings"]["allow_private"])
+        self.assertFalse(self.plugin._cfg_bool("allow_private", True))
+        retry = await self.post(values, error["payload"]["retry_revision"])
+        self.assertEqual(retry["status_code"], 200, retry)
+        self.assertTrue(self.plugin._cfg_bool("allow_private", False))
+        self.assertTrue(json.loads(Path(cfg.config_path).read_text())["permission_settings"]["allow_private"])
+
+    async def test_newer_commit_survives_exception_even_when_values_identical(self):
+        cfg = self.config
+
+        async def superseded(replace_config, **kwargs):
+            cfg._save_revision += 1
+            cfg.update(replace_config)
+            # The framework control panel independently commits the same values.
+            cfg._save_revision += 1
+            cfg.flush()
+            cfg._save_committed_revision = cfg._save_revision
+            raise OSError("old writer failed")
+
+        with patch.object(cfg, "save_config_async", superseded):
+            error = await self.post({"login_daily_limit": 8})
+        self.assertEqual(error["status_code"], 500)
+        self.assertNotIn("retry_revision", error["payload"])
+        self.assertEqual(cfg["login_daily_limit"], 8)
+        self.assertEqual(json.loads(Path(cfg.config_path).read_text())["login_daily_limit"], 8)
+
+    async def test_config_save_cancel_holds_lock_until_writer_finishes(self):
+        cfg = self.config
+        cfg.entered = asyncio.Event()
+        cfg.release = asyncio.Event()
+        task = asyncio.create_task(self.post({"login_daily_limit": 6}))
+        try:
+            await asyncio.wait_for(cfg.entered.wait(), 3)
+            task.cancel()
+            await asyncio.sleep(0)
+            read = asyncio.create_task(self.api.get_config())
+            await asyncio.sleep(0)
+            self.assertFalse(read.done())
+        finally:
+            cfg.release.set()
+        with self.assertRaises(asyncio.CancelledError):
+            await task
+        latest = await asyncio.wait_for(read, 3)
+        self.assertEqual(latest["payload"]["data"]["values"]["login_daily_limit"], 6)
+        self.assertEqual(self.plugin.login_manager.daily_limit, 6)
+
+    async def test_file_backed_config_without_saver_is_not_reported_as_persisted(self):
+        self.config.save_config_async = None
+        response = await self.post({"login_daily_limit": 9})
+        self.assertEqual(response["status_code"], 500)
+        self.assertEqual(self.config["login_daily_limit"], 3)
+
+    async def test_cancel_after_query_settings_write_does_not_leave_queries_blocked(self):
+        self.config.entered = asyncio.Event()
+        self.config.release = asyncio.Event()
+        task = asyncio.create_task(self.post({"data_ttl": 31}))
+        try:
+            await asyncio.wait_for(self.config.entered.wait(), 3)
+            task.cancel()
+            await asyncio.sleep(0)
+            self.assertTrue(self.plugin._state_error)
+        finally:
+            self.config.release.set()
+        with self.assertRaises(asyncio.CancelledError):
+            await task
+        self.assertEqual(json.loads(Path(self.config.config_path).read_text())["data_ttl"], 31)
+        self.assertFalse(self.plugin._state_error)
+
+    async def test_failed_clear_config_write_still_suppresses_legacy_reimport(self):
+        self.config.update(self.values)
+        self.config.flush()
+        p = self.plugin
+        await p.initialize()
+        self.assertTrue(p.auth.load_cookies())
+        self.config.fail = True
+        response = await self.api.clear_cookie()
+        self.assertEqual(response["status_code"], 500)
+        self.assertTrue(p._state_error)
+        self.assertFalse(p.auth.load_cookies())
+        self.assertEqual(self.config["cookie_sid"], self.values["cookie_sid"])
+        restored = boot.make_plugin(self.main, **json.loads(Path(self.config.config_path).read_text()))
+        self.addAsyncCleanup(restored.terminate)
+        await restored.initialize()
+        self.assertFalse(restored.auth.load_cookies())
+        self.config.fail = False
+        self.assertEqual((await self.api.clear_cookie())["status_code"], 200)
+        self.assertFalse(p._state_error)
+        disk = json.loads(Path(self.config.config_path).read_text())
+        self.assertTrue(all(disk[k] == "" for k in hw_webapi.SENSITIVE_KEYS))
 
 
 if __name__ == "__main__":

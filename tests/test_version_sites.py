@@ -9,7 +9,7 @@
 | ``main.py`` | 插件注册时用的版本字符串 |
 | ``hw_webapi.py`` | ``/status`` 回给页面的 ``"version"`` |
 | ``README.md`` | 顶部「版本：」 |
-| ``CHANGELOG_v0.5.0.md`` | 顶部「当前版本：」 |
+| ``CHANGELOG_v主版本.次版本.0.md`` | 顶部「当前版本：」 |
 
 ``test_v041.py`` 的 ``TestVersionConsistency`` 已经守着前三处。这里补上后两处
 文档位置——它们恰恰是转正时最容易漏的（代码改完忘了改文档），
@@ -64,7 +64,8 @@ class VersionSiteTests(unittest.TestCase):
 
     def test_changelog_declares_metadata_version(self):
         """CHANGELOG 顶部的「当前版本：」不能落后于 metadata。"""
-        text = self._read("CHANGELOG_v0.5.0.md")
+        series = self.version.split("-")[0].rsplit(".", 1)[0]
+        text = self._read(f"CHANGELOG_{series}.0.md")
         matched = re.search(r"当前版本：\*\*(\S+?)\*\*", text)
         self.assertIsNotNone(matched, "CHANGELOG 顶部缺少「当前版本：**x**」")
         self.assertEqual(matched.group(1), self.version,

@@ -96,6 +96,23 @@ class AuthExpired(HuaweiHealthError):
     """401 —— 登录态失效，需要重新走认证。"""
 
 
+class BusinessError(HuaweiHealthError):
+    """HTTP 已成功，但响应明确表示业务操作失败。不据此刷新令牌或重试。"""
+
+
+class ActivityRecords(list):
+    """保留运动列表接口，并把可验证的分页总数交给调用方。"""
+
+    def __init__(self, records, envelope):
+        super().__init__(records)
+        self.total = None
+        for key in ("total", "totalCount", "totalNum"):
+            value = str(envelope.get(key, "")).strip()
+            if re.fullmatch(r"[0-9]{1,12}", value) and int(value) >= len(self):
+                self.total = int(value)
+                break
+
+
 class SchemaDrift(HuaweiHealthError):
     """华为接口的结构/字段与预期不符（多半是网页端改版）。
 
@@ -138,6 +155,26 @@ def _is_zero(value) -> bool:
     return False
 
 
+def _business_failure(raw, depth=0) -> bool:
+    """仅判断明示失败及 HTTP 风格的错误码，不将未知的非零业务码一律视为失败。"""
+    if not isinstance(raw, dict):
+        return False
+    if str(raw.get("success", "")).strip().lower() in {"false", "0"}:
+        return True
+    for key in ("status", "code", "resultCode", "errorCode"):
+        flag = str(raw.get(key, "")).strip().lower()
+        if flag in {"failed", "fail", "failure", "error"} or re.fullmatch(r"[45][0-9]{2}", flag):
+            return True
+    return depth < 2 and any(_business_failure(raw.get(k), depth + 1) for k in ("data", "result"))
+
+
+def _check_response(raw):
+    if _business_failure(raw):
+        # 业务消息可能包含请求参数、身份信息等，不直接回显响应内容。
+        raise BusinessError("华为返回业务失败，请稍后重试。")
+    return raw
+
+
 def looks_like_legit_empty(raw, expected_keys=()) -> bool:
     """这个响应是不是「合法的没有数据」而不是「接口改版」。
 
@@ -149,7 +186,7 @@ def looks_like_legit_empty(raw, expected_keys=()) -> bool:
     这一条是 ``SchemaDrift`` 的**反面**：判宽了会把改版说成「没数据」，判严了会把
     「真的没数据」说成「插件坏了」——后者更难排查（用户会去等新版本而不是去戴表）。
     """
-    if not isinstance(raw, dict):
+    if not isinstance(raw, dict) or _business_failure(raw):
         return False
     if not raw:
         return True
@@ -248,6 +285,7 @@ def _parse_stats(raw) -> dict:
 
     判据：**响应非空但关键字段不在 = 改版**（抛 SchemaDrift）；响应为空 = 真的没数据。
     """
+    _check_response(raw)
     if not isinstance(raw, dict):
         raise SchemaDrift("periodStatistics 响应不是对象（%s）" % type(raw).__name__)
     results = raw.get("results")
@@ -393,10 +431,11 @@ class HuaweiHealthClient:
                 "HTTP %d: %s" % (resp.status_code,
                                  redact_error(resp.text[:200] or "（空响应）")))
         try:
-            return resp.json()
+            raw = resp.json()
         except Exception:
             raise HuaweiHealthError(
                 "响应不是 JSON: %s" % redact_error(resp.text[:200] or "（空响应）"))
+        return _check_response(raw)
 
     def _request(self, method: str, path: str, *, params=None, body=None):
         """发起一次有限重试的请求；401 交给上层只做一次重认证。"""
@@ -526,7 +565,7 @@ class HuaweiHealthClient:
         if isinstance(raw, dict):
             for key in ("activityRecords", "records", "list"):
                 if isinstance(raw.get(key), list):
-                    return raw[key]
+                    return ActivityRecords(raw[key], raw)
             if looks_like_legit_empty(raw, ("activityRecords", "records", "list")):
                 return []
             raise SchemaDrift(

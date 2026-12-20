@@ -218,6 +218,7 @@ class HuaweiLoginSession:
         self._ws = None
         self._auth = None
         self._auth_epoch = getattr(self.plugin, "_auth_epoch", 0)
+        self._data_epoch = getattr(self.plugin, "_data_epoch", 0)
         # 一个会话一份 profile，避免换账号时自动复用上一账号的持久登录态。
         self._profile_dir = os.path.join(
             self.plugin.data_dir, "login_browser_" + uuid.uuid4().hex)
@@ -1497,26 +1498,34 @@ class HuaweiLoginManager:
             data["login_mode"] = self.login_mode
             return data
 
-    def start(self, mode: str = "manual", auto_trust=None, allow_visible_fallback=None,
-              manual: bool = False, prefer_auto=None) -> dict:
+    def validate_start(self, mode, auto_trust=None, allow_visible_fallback=None,
+                       prefer_auto=None):
+        """登录前只读检查。网页入口在清缓存之前、同一把状态锁内调用。"""
         mode = str(mode or "manual").strip().lower()
         if mode not in ("manual", "auto"):
             raise LoginFlowError("unsupported")
-        if prefer_auto is not None:
-            if not isinstance(prefer_auto, bool):
-                raise LoginFlowError("prefer_invalid")
-            self.prefer_auto = prefer_auto
-            self._save_login_config()
-        if auto_trust is not None:
-            if not isinstance(auto_trust, bool):
-                raise LoginFlowError("trust_invalid")
-            self.auto_trust = auto_trust
-            self._save_login_config()
-        if allow_visible_fallback is not None:
-            if not isinstance(allow_visible_fallback, bool):
-                raise LoginFlowError("fallback_invalid")
-            self.allow_visible_fallback = allow_visible_fallback
-            self._save_login_config()
+        for flag, code in ((prefer_auto, "prefer_invalid"), (auto_trust, "trust_invalid"),
+                           (allow_visible_fallback, "fallback_invalid")):
+            if flag is not None and not isinstance(flag, bool):
+                raise LoginFlowError(code)
+        if mode == "auto":
+            store = getattr(self.plugin, "credentials", None)
+            if store is None or not store.available:
+                raise LoginFlowError("credentials_unavailable")
+            try:
+                store.load()
+            except CredentialsUnavailableError:
+                raise LoginFlowError("credentials_unavailable")
+            except CredentialsLockedError:
+                raise LoginFlowError("credentials_locked")
+            except CredentialsCorruptError:
+                raise LoginFlowError("credentials_corrupt")
+            except CredentialsError:
+                raise LoginFlowError("credentials_missing")
+        return mode
+
+    def start(self, mode: str = "manual", auto_trust=None, allow_visible_fallback=None,
+              manual: bool = False, prefer_auto=None) -> dict:
         with getattr(self.plugin, "_state_lock", nullcontext()), self._lock:
             if self._session is not None:
                 current = self._session.snapshot()
@@ -1525,24 +1534,19 @@ class HuaweiLoginManager:
                         return current
                     # Recover a stale state left by an unexpectedly terminated worker.
                     self._session.cancel()
-            if mode == "auto":
-                store = getattr(self.plugin, "credentials", None)
-                if store is None or not store.available:
-                    raise LoginFlowError("credentials_unavailable")
-                try:
-                    store.load()
-                except CredentialsUnavailableError:
-                    raise LoginFlowError("credentials_unavailable")
-                except CredentialsLockedError:
-                    raise LoginFlowError("credentials_locked")
-                except CredentialsCorruptError:
-                    raise LoginFlowError("credentials_corrupt")
-                except CredentialsError:
-                    raise LoginFlowError("credentials_missing")
-                if not manual:
-                    self._check_auto_gate()
-                    self._record_auto_attempt()
+            mode = self.validate_start(mode, auto_trust, allow_visible_fallback, prefer_auto)
             background_auto = mode == "auto" and not manual
+            if background_auto:
+                self._check_auto_gate()
+                self._record_auto_attempt()
+            if prefer_auto is not None:
+                self.prefer_auto = prefer_auto
+            if auto_trust is not None:
+                self.auto_trust = auto_trust
+            if allow_visible_fallback is not None:
+                self.allow_visible_fallback = allow_visible_fallback
+            if any(v is not None for v in (prefer_auto, auto_trust, allow_visible_fallback)):
+                self._save_login_config()
             self._log_info(
                 "开始登录：mode=%s manual=%s auto_trust=%s prefer_auto=%s"
                 % (mode, manual, self.auto_trust, self.prefer_auto))

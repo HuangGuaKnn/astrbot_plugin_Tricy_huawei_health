@@ -159,3 +159,10 @@ jobs:
           python astrbot_plugin_Tricy_huawei_health/scripts/check_astrbot_runtime_smoke.py
           --plugin-root astrbot_plugin_Tricy_huawei_health
           --astrbot-path ./astrbot-runtime
+
+      # 使用对应版本的 iframe 限制与桥接脚本。浏览器仅连接本地模拟接口。
+      - name: 验证内嵌控制台与独立页面
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+          python astrbot_plugin_Tricy_huawei_health/scripts/check_console_ui.py astrbot_plugin_Tricy_huawei_health ./astrbot-runtime

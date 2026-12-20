@@ -38,6 +38,7 @@ import tempfile
 import types
 import warnings
 from pathlib import Path
+from unittest.mock import patch
 
 METADATA_FILE = "metadata.yaml"
 SHORT_DESC_LIMIT = 40
@@ -162,16 +163,16 @@ def _build_config(workspace: Path, plugin_root: Path, package_name: str):
 # --------------------------------------------------------------------------- #
 
 
-def _fake_plugin_request(body: bytes):
+def _fake_plugin_request(body: bytes, endpoint="cookie/import", method="POST"):
     from starlette.requests import Request
 
     from astrbot.api.web import PluginRequest
 
     scope = {
         "type": "http",
-        "method": "POST",
+        "method": method,
         "scheme": "http",
-        "path": "/api/v1/plugins/smoke/page/cookie/import",
+        "path": f"/api/v1/plugins/smoke/page/{endpoint}",
         "root_path": "",
         "query_string": b"",
         "headers": [(b"content-type", b"application/json")],
@@ -223,7 +224,14 @@ def _check_web_api(plugin, package_name: str, context: _RecordingContext) -> Non
     if not routes:
         _fail("HuaweiHealthWebApi.register() 没有注册任何路由")
     prefix = webapi_module.PAGE_PREFIX + "/"
-    seen: set[tuple[str, tuple[str, ...]]] = set()
+    expected = {
+        ("GET", "status"), ("GET", "overview"), ("GET", "login/status"),
+        ("GET", "credentials/status"), ("GET", "config"), ("POST", "config"),
+        ("POST", "cookie/import"), ("POST", "cookie/clear"), ("POST", "refresh"),
+        ("POST", "credentials"), ("POST", "login/start"), ("POST", "login/cancel"),
+        ("POST", "login/sms"), ("POST", "login/trust"),
+    }
+    seen: set[tuple[str, str]] = set()
     for route, handler, methods, desc in routes:
         if not route.startswith(prefix):
             _fail(f"路由 {route!r} 不在页面前缀 {prefix!r} 下")
@@ -240,10 +248,69 @@ def _check_web_api(plugin, package_name: str, context: _RecordingContext) -> Non
                 f"{list(inspect.signature(handler).parameters)}；"
                 "AstrBot 只按路径参数传关键字，插件路由没有路径参数，会被 TypeError 打断",
             )
-        key = (route, tuple(methods))
-        if key in seen:
-            _fail(f"路由 {route!r} {methods} 重复注册")
-        seen.add(key)
+        for method in methods:
+            key = (method, route.removeprefix(prefix))
+            if key in seen:
+                _fail(f"路由 {route!r} {method} 重复注册")
+            seen.add(key)
+    if seen != expected:
+        _fail(f"页面路由不符，缺少 {sorted(expected - seen)}，多出 {sorted(seen - expected)}")
+
+
+async def _check_config_roundtrip(plugin, workspace, plugin_root, package_name):
+    """真实配置类、请求上下文与临时文件。失败只注入到本次配置的原子替换。"""
+    from astrbot.api.web import bind_request_context
+
+    cfg = plugin.config
+    path = Path(cfg.config_path).resolve()
+    if not path.is_relative_to(workspace.resolve()):
+        _fail("测试配置不在临时目录")
+    api = importlib.import_module(package_name + ".hw_webapi").HuaweiHealthWebApi(plugin)
+
+    async def send(values=None, revision=None):
+        method = "GET" if values is None else "POST"
+        body = json.dumps({"values": values, "revision": revision}).encode()
+        with bind_request_context(_fake_plugin_request(body, "config", method)):
+            response = await (api.get_config() if values is None else api.post_config())
+        return response.status_code, json.loads(response.body)
+
+    async def current():
+        status, payload = await send()
+        if status != 200:
+            _fail("GET config 未返回 200")
+        return payload["data"]["meta"]["revision"]
+
+    def check_saved(expected):
+        disk = json.loads(path.read_text(encoding="utf-8-sig"))
+        reloaded = _build_config(workspace, plugin_root, package_name)
+        if any(source.get("data_ttl") != expected for source in (cfg, disk, reloaded)):
+            _fail(f"data_ttl 保存、读盘或重载不一致，预期 {expected}")
+
+    old = await current()
+    if (await send({"data_ttl": 123}, old))[0] != 200:
+        _fail("保存测试设置失败")
+    check_saved(123)
+    if (await send({"data_ttl": 125}, old))[0] != 409:
+        _fail("旧配置版本没有被拒绝")
+    replace = os.replace
+
+    def fail_once(src, dst, *args, **kwargs):
+        if Path(dst).resolve() == path:
+            raise OSError("simulated configuration write failure")
+        return replace(src, dst, *args, **kwargs)
+
+    values = {"data_ttl": 127, "permission_settings": {"allow_private": False}}
+    with patch.object(os, "replace", fail_once):
+        failed, _ = await send(values, await current())
+    if failed != 500 or not plugin._cfg_bool("allow_private", True):
+        _fail("写盘失败后未保留原权限")
+    check_saved(123)
+    code, result = await send(values, await current())
+    if code != 200 or "data_ttl" not in result["data"]["changed"] or plugin._state_error:
+        _fail("失败后同值重试没有真实提交，或查询仍处于暂停状态")
+    check_saved(127)
+    if plugin._cfg_bool("allow_private", True):
+        _fail("重试后权限未生效")
 
 
 def _check_request_proxy(plugin, package_name: str) -> None:
@@ -486,12 +553,16 @@ def main(argv: list[str] | None = None) -> int:
         lambda: _check_llm_tools(package_name, main_module),
     )
     run(
-        "WebUI 后端 12 条路由可注册且 handler 签名符合调度约定",
+        "WebUI 后端 14 条方法与路径匹配且 handler 签名符合调度约定",
         lambda: _check_web_api(plugin, package_name, context),
     )
     run(
         "request 代理隔离正确，handler 在 bind_request_context 下能跑",
         lambda: _check_request_proxy(plugin, package_name),
+    )
+    run(
+        "真实配置保存、读盘、重载、并发保护、写盘失败和同值重试",
+        lambda: asyncio.run(_check_config_roundtrip(plugin, workspace, plugin_root, package_name)),
     )
     run(
         "metadata.yaml 与 @register 的 name/version 一致",

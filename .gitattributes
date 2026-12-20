@@ -21,3 +21,4 @@ scripts/                  export-ignore
 # ---- 历史版本说明（只随包附当前版本的 CHANGELOG）----
 CHANGELOG_v0.4.1.md       export-ignore
 CHANGELOG_v0.4.2.md       export-ignore
+CHANGELOG_v0.5.0.md       export-ignore

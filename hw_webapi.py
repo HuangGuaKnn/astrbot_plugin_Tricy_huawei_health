@@ -11,6 +11,8 @@ import copy
 import json
 import os
 import time
+import uuid
+from contextlib import nullcontext
 
 from astrbot.api.web import json_response, request
 
@@ -43,7 +45,7 @@ KEY_COOKIES = tuple(name for name, _, _ in MIN_COOKIE_SPECS)
 # 普通设置只读写 self.plugin.config 这一份配置，不另建配置副本。
 # Cookie 表单是只写安全导入入口；导入成功后清空普通配置中的七个敏感字段。
 # AstrBotConfig.__setattr__ 只做 self[key] = value（不落盘），所以保存必须显式调用
-# save_config_async()（异步 + 内部 revision 防旧快照覆盖）。
+# save_config_async()，在只有同步接口的早期版本用工作线程调用 save_config()。
 
 #: 敏感配置项：cookie 相关 7 项。GET /config 一律返回掩码，任何响应体都不许回显真实值。
 SENSITIVE_KEYS = (
@@ -87,6 +89,8 @@ class ConfigValueError(Exception):
 
 class ConfigPersistError(Exception):
     """A validated update could not be committed to the AstrBot config."""
+
+    retry_revision = ""
 
 
 class ConfigRevisionError(Exception):
@@ -152,6 +156,11 @@ class HuaweiHealthWebApi:
     def __init__(self, plugin):
         self.plugin = plugin
         self._config_lock = asyncio.Lock()
+        self._instance = uuid.uuid4().hex
+
+    def _data_revision(self):
+        # 用进程内代数核对页面已显示的数据，不把账号或 Cookie 指纹发送到浏览器。
+        return "%s-%s-%s" % (self._instance, self.plugin._auth_epoch, self.plugin._data_epoch)
 
     # ---------- 注册 ----------
 
@@ -260,7 +269,7 @@ class HuaweiHealthWebApi:
         manager = getattr(p, "login_manager", None)
         data = {
             # 页面状态版本与插件元数据统一，避免前端误判部署版本。
-            "version": "v0.5.4",
+            "version": "v0.6.0",
             "data_dir": p.data_dir,
             "cookie_file": p.cookie_file,
             "login_mode": getattr(manager, "login_mode", "cookie"),
@@ -334,6 +343,7 @@ class HuaweiHealthWebApi:
         except Exception:
             keys = []
         data["cache"] = {"count": len(keys), "keys": keys[:20]}
+        data["data_revision"] = self._data_revision()
 
         return json_response({"status": "ok", "data": data})
 
@@ -350,6 +360,7 @@ class HuaweiHealthWebApi:
             return json_response({"status": "error", "message": p._err(exc)}, status_code=500)
         return json_response({"status": "ok", "data": {
             "items": items,
+            "data_revision": self._data_revision(),
             "at": time.strftime("%Y-%m-%d %H:%M:%S"),
         }})
 
@@ -376,7 +387,7 @@ class HuaweiHealthWebApi:
                                  status_code=400)
         try:
             # 显式导入替换整个 Cookie 集合；不混入上一账号的辅助会话 Cookie。
-            n = await p._change_auth_state(lambda: p.auth.import_cookie_sources(text, fields, replace_existing=True))
+            n = await p._change_auth_state(lambda: p._replace_cookie_session(text, fields))
         except Exception as exc:
             return json_response(
                 {"status": "error", "message": redact_error(exc)}, status_code=400)
@@ -389,8 +400,22 @@ class HuaweiHealthWebApi:
 
     async def clear_cookie(self):
         p = self.plugin
+
+        async def clear_config(_result):
+            if not any(str(p.config.get(k) or "").strip() for k in SENSITIVE_KEYS):
+                return
+            merged = copy.deepcopy(dict(p.config))
+            merged.update(dict.fromkeys(SENSITIVE_KEYS, ""))
+            try:
+                await self._persist(merged)
+            except ConfigPersistError as exc:
+                raise ConfigPersistError("Cookie 文件已清除，但旧配置清理失败。请重试清除。") from exc
+
         try:
-            await p._change_auth_state(clear_cookies=True)
+            # 与设置页保持相同的加锁顺序。文件和配置都处理完才恢复查询。
+            async with self._config_lock:
+                await self._finish_write(p._change_auth_state_async(
+                    clear_cookies=True, finalize=clear_config))
         except Exception as exc:
             return json_response(
                 {"status": "error", "message": redact_error(exc)}, status_code=500)
@@ -482,6 +507,7 @@ class HuaweiHealthWebApi:
             def clear_credentials():
                 store.clear()
                 self.plugin.login_manager.set_login_mode("cookie")
+                self.plugin.store.bind_auth_cache(None)
                 try:
                     self.plugin.login_manager.clear_cooldown()
                 except Exception:
@@ -535,42 +561,41 @@ class HuaweiHealthWebApi:
         try:
             body = await request.json()
         except Exception:
-            body = {}
+            return json_response({"status": "error", "message": "登录参数无效"}, status_code=400)
         if not isinstance(body, dict):
-            body = {}
-        mode = str(body.get("mode") or "manual").strip().lower()
-        auto_trust = body.get("auto_trust") if isinstance(body.get("auto_trust"), bool) else None
-        allow_visible_fallback = (
-            body.get("allow_visible_fallback")
-            if isinstance(body.get("allow_visible_fallback"), bool) else None
-        )
-        prefer_auto = body.get("prefer_auto") if isinstance(body.get("prefer_auto"), bool) else None
-        if p.account_transition_pending:
-            return json_response({
-                "status": "error",
-                "message": "检测到未完成的账号切换，请先在控制台修复。",
-            }, status_code=409)
-        try:
+            return json_response({"status": "error", "message": "登录参数无效"}, status_code=400)
+        mode = body.get("mode", "manual")
+        if not isinstance(mode, str) or not mode.strip():
+            return json_response({"status": "error", "message": "登录模式无效"}, status_code=400)
+        mode = mode.strip().lower()
+        options = {key: body.get(key) for key in (
+            "auto_trust", "allow_visible_fallback", "prefer_auto")}
+
+        def check_start():
+            if p.account_transition_pending:
+                raise LoginFlowError("pending")
             session = p.login_manager.current_session()
             if (session is not None and session.is_running()
                     and session.snapshot().get("state") not in ("DONE", "FAILED")):
-                return json_response({"status": "ok", "data": p.login_manager.status()})
+                raise LoginFlowError("already_running")
+            p.login_manager.validate_start(mode, **options)
+
+        try:
             # 用户在 WebUI 主动点「开始登录」不占用每日自动登录额度，
             # 只有取数路径触发的自动登录才计入额度与失败冷却。
             # 清理与启动共用状态锁、同一个线程任务，避免中间查询用旧 Cookie 认证。
-            await p._change_auth_state(lambda: p.login_manager.start(
-                mode,
-                auto_trust=auto_trust,
-                allow_visible_fallback=allow_visible_fallback,
-                manual=True,
-                prefer_auto=prefer_auto,
-            ))
+            await p._change_auth_state_async(
+                lambda: p.login_manager.start(mode, manual=True, **options),
+                check_current=check_start)
         except LoginFlowError as exc:
+            if exc.code == "already_running":
+                return json_response({"status": "ok", "data": p.login_manager.status()})
             message = {
+                "pending": "检测到未完成的账号切换，请先在控制台修复。",
                 "trust_invalid": "自动信任选项无效",
                 "fallback_invalid": "可见窗口兜底选项无效",
                 "prefer_invalid": "无头自动登录选项无效",
-                "credentials_missing": "尚未保存账号密码，请先在凭据区保存",
+                "credentials_missing": "请先保存账号密码，或关闭无头自动登录，使用可见窗口手动登录",
                 "credentials_unavailable": "加密存储尚未就绪，请检查系统凭据或主密钥配置",
                 "credentials_corrupt": "账号密码凭据已损坏，请在凭据区重新保存",
                 "credentials_locked": "账号密码凭据已锁定，请检查主密钥或文件权限",
@@ -965,27 +990,81 @@ class HuaweiHealthWebApi:
 
     # ---------- 落盘与热生效 ----------
 
-    async def _persist(self, merged: dict) -> bool:
-        """把完整配置写回 AstrBot 的唯一配置对象（异步落盘，不阻塞事件循环）。"""
-        cfg = self.plugin.config
-        saver = getattr(cfg, "save_config_async", None)
-        if callable(saver):
-            try:
-                committed = await saver(replace_config=merged, indent=2)
-            except Exception as exc:
-                self.plugin.logger.warning(
-                    "[华为健康] 配置落盘失败：%s" % redact_error(exc))
+    @staticmethod
+    def _rollback_config(cfg, before, attempted, revision, committed):
+        """只回退本次尚未提交的浅合并。框架的递增版本号绝不回退。"""
+        with getattr(cfg, "_save_state_lock", None) or nullcontext():
+            current = getattr(cfg, "_save_revision", None)
+            if (isinstance(revision, int) and current not in (revision, revision + 1)
+                    or getattr(cfg, "_save_committed_revision", None) != committed):
                 return False
-            # 返回 False 表示有更新的快照已经提交（并发覆盖），本次不生效。
-            return committed is not False
-        # 测试桩 / 极简 dict 配置没有落盘能力：只更新内存。真实 AstrBot 不会走到这里。
+            if dict(cfg) == before:
+                return True
+            if dict(cfg) != attempted:
+                return False
+            cfg.update(before)
+            for key in attempted.keys() - before.keys():
+                cfg.pop(key, None)
+            return True
+
+    async def _persist(self, merged, *, before=None, changed=()):
+        """先保存完整配置，成功后再热生效。调用方持有配置串行锁。"""
+        p = self.plugin
+        cfg = p.config
+        if before is None:
+            before = copy.deepcopy(dict(cfg))
+
+        if p.config is not cfg or dict(cfg) != before:
+            raise ConfigRevisionError()
+        revision = getattr(cfg, "_save_revision", None)
+        committed = getattr(cfg, "_save_committed_revision", None)
+        saver = getattr(cfg, "save_config_async", None)
+        sync = getattr(cfg, "save_config", None)
+        p._saving_permissions = copy.deepcopy(p._permission_config())
         try:
-            cfg.update(merged)
-        except Exception:
-            return False
-        self.plugin.logger.warning(
-            "[华为健康] 当前配置对象不支持 save_config_async，仅更新内存")
-        return True
+            if callable(saver):
+                saved = await saver(replace_config=merged, indent=2)
+            elif callable(sync):
+                # 4.26.0～4.26.6 的同步保存成功时返回 None。
+                saved = await asyncio.to_thread(sync, replace_config=merged, indent=2)
+            elif isinstance(cfg, dict) and not getattr(cfg, "config_path", None):
+                # 兼容没有文件的独立内存配置。带文件路径的实例必须真实写盘。
+                cfg.update(merged)
+                p.logger.warning("[华为健康] 当前配置仅支持内存更新")
+                saved = True
+            else:
+                raise ConfigPersistError("缺少配置保存接口")
+            if saved is False or p.config is not cfg or dict(cfg) != merged:
+                raise ConfigPersistError("配置未提交或已被新版本替换")
+        except Exception as exc:
+            error = ConfigPersistError("配置保存失败")
+            if p.config is cfg and self._rollback_config(cfg, before, merged, revision, committed):
+                error.retry_revision = self._config_revision()
+            p.logger.warning("[华为健康] 配置落盘失败：%s" % redact_error(exc))
+            raise error from exc
+        finally:
+            p._saving_permissions = None
+        if changed:
+            await self._apply_hot_effects(merged, changed)
+
+    @staticmethod
+    async def _finish_write(transaction):
+        """调用方取消请求时也要等完整的保存事务收尾，包括查询状态的恢复。"""
+        worker = asyncio.create_task(transaction)
+        try:
+            return await asyncio.shield(worker)
+        except asyncio.CancelledError:
+            # to_thread 里的磁盘写入不会随协程取消。等它收尾后再释放锁。
+            while not worker.done():
+                try:
+                    await asyncio.shield(worker)
+                except asyncio.CancelledError:
+                    continue
+                except Exception:
+                    break
+            if not worker.cancelled():
+                worker.exception()
+            raise
 
     async def _apply_hot_effects(self, merged: dict, changed) -> None:
         """Apply local consumers after persistence; query epochs are handled by the transaction."""
@@ -1038,6 +1117,7 @@ class HuaweiHealthWebApi:
         """成功响应：顶层给派活单要求的字面字段，data 里给前端 unwrap() 用的同一份。"""
         values = self._read_values()
         data = {
+            "message": message,
             "applied": list(applied),
             "reloaded": [],
             "revision": self._config_revision(),
@@ -1092,7 +1172,7 @@ class HuaweiHealthWebApi:
         # The revision check and the complete write must share one async lock.
         # A framework save revision alone cannot undo prior Cookie side effects.
         async with self._config_lock:
-            return await self._post_config_locked(body, writes, clamped, accepted)
+            return await self._finish_write(self._post_config_locked(body, writes, clamped, accepted))
 
     def _clear_redundant_cookie_config(self, merged, before):
         """加密登录态已经可用时，清掉配置里的明文 Cookie 副本。
@@ -1108,15 +1188,19 @@ class HuaweiHealthWebApi:
         if not stale:
             return []
         try:
-            cookies = self.plugin.auth.load_cookies()
+            p = self.plugin
+            with p._state_lock:
+                auth = p.auth
+                if not auth.has_encrypted_session():
+                    return []
+                binding = p.store.current_auth_binding()
+                if binding and not p._binding_matches_source(binding):
+                    return []
+                # 原始配置刚被外部修改、还没完成导入时，它不是冗余副本。
+                applied = auth._read_config_marker()
+                if applied and applied != p._configured_cookie_digest():
+                    return []
         except Exception:
-            return []
-        names = {
-            str(cookie.get("name") or "")
-            for cookie in cookies
-            if str(cookie.get("value") or "").strip()
-        }
-        if any(name not in names for name in REQUIRED_COOKIES):
             return []
         for key in SENSITIVE_KEYS:
             merged[key] = ""
@@ -1181,7 +1265,8 @@ class HuaweiHealthWebApi:
         else:
             # v0.5.3（审查建议）：保存时主动清掉配置里的明文 Cookie 副本。
             # 条件写在 _clear_redundant_cookie_config 里——只有加密文件已可用才清。
-            legacy_cleared = self._clear_redundant_cookie_config(merged, before)
+            legacy_cleared = await asyncio.to_thread(
+                self._clear_redundant_cookie_config, merged, before)
 
         imported = False
 
@@ -1189,14 +1274,12 @@ class HuaweiHealthWebApi:
             nonlocal imported
             # No fingerprint shortcut: an unchanged legacy JSON file must still
             # be encrypted before its config copy is removed.
-            result = p.auth.import_cookie_sources(raw_json, fields, replace_existing=True)
+            result = p._replace_cookie_session(raw_json, fields)
             imported = True
             return result
 
         async def finalize(_result=None):
-            if not await self._persist(merged):
-                raise ConfigPersistError("配置保存失败")
-            await self._apply_hot_effects(merged, changed)
+            await self._persist(merged, before=before, changed=changed)
 
         query_settings = {
             "client_id", "api_version", "timezone", "token_ttl", "data_ttl",
@@ -1216,16 +1299,19 @@ class HuaweiHealthWebApi:
                     import_cookies if cookie_touched else None, finalize,
                     check_current=check_current)
             else:
+                check_current()
                 await finalize()
         except ConfigRevisionError:
             return json_response({"status": "error",
                                   "message": "登录状态或配置已变化，请刷新后重试",
                                   "field": "revision"}, status_code=409)
-        except ConfigPersistError:
+        except ConfigPersistError as exc:
             message = ("Cookie 已安全更新，但配置副本清理保存失败；查询已暂停，"
                        "请重新提交完整 Cookie 后重试" if imported else "配置保存失败")
-            return json_response({"status": "error", "message": message, "field": ""},
-                                 status_code=500)
+            payload = {"status": "error", "message": message, "field": ""}
+            if exc.retry_revision:
+                payload["retry_revision"] = exc.retry_revision
+            return json_response(payload, status_code=500)
         except Exception as exc:
             message = ("Cookie 已安全更新，但配置更新未完成；查询已暂停，请重试"
                        if imported else "配置更新失败：%s" % redact_error(exc))
@@ -1240,6 +1326,8 @@ class HuaweiHealthWebApi:
             message += "（其中 %d 项已按上下限调整）" % len(clamped)
         if legacy_cleared:
             message += "；已清空 %d 项冗余 Cookie 配置副本（登录态保存在加密文件中）" % len(legacy_cleared)
+        elif not cookie_touched and any(str(before.get(k) or "").strip() for k in SENSITIVE_KEYS):
+            message += "。旧 Cookie 配置仍保留，请通过完整导入迁移到加密存储。"
         p.logger.info("[华为健康] WebUI 保存配置：已生效 %s" % ", ".join(applied))
         return json_response(await asyncio.to_thread(
             self._config_payload, applied, changed, clamped, message))

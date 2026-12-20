@@ -481,6 +481,16 @@ def _check_config_class(tree: Tree) -> None:
         optional = params[len(params) - len(init.args.defaults):] if init.args.defaults else []
         if required_param not in optional:
             _violation(f"AstrBotConfig.__init__ 的 {required_param} 变成必填，冒烟脚本的构造方式会失效")
+    methods = {node.name: node for node in config_class.body
+               if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
+    saver = methods.get("save_config_async") or methods.get("save_config")
+    if saver is None:
+        _violation("AstrBotConfig 缺少配置保存接口")
+    if isinstance(saver, ast.AsyncFunctionDef) != (saver.name == "save_config_async"):
+        _violation(f"AstrBotConfig.{saver.name} 的同步或异步约定已变化")
+    keywords = {arg.arg for arg in (*saver.args.args, *saver.args.kwonlyargs)}
+    if not {"replace_config", "indent"}.issubset(keywords) and not saver.args.kwarg:
+        _violation(f"AstrBotConfig.{saver.name} 不接受 replace_config 和 indent 关键字")
 
 
 def _check_handler_registry(tree: Tree) -> None:
@@ -528,7 +538,7 @@ CHECKS: tuple[tuple[str, Callable[[Tree], None]], ...] = (
         "插件 Web API 调度仍是 view_handler(**path_values) + 请求上下文绑定",
         _check_dashboard_dispatch,
     ),
-    ("AstrBotConfig 仍是 dict 子类且 config_path/schema 可只按关键字传", _check_config_class),
+    ("AstrBotConfig 的构造与同步或异步保存接口可用", _check_config_class),
     ("star_handlers_registry.get_handlers_by_module_name 仍在", _check_handler_registry),
 )
 

@@ -108,6 +108,10 @@ class StateChanged(HuaweiAuthError):
     """A result belongs to a session which the user has already replaced."""
 
 
+class _SessionRenewed(StateChanged):
+    """本次等待客户端时，同一账号完成了后台认证。仅允许整体重读一次。"""
+
+
 class _PooledClient:
     def __init__(self, pool, token, **options):
         self.pool, self.token, self.options = pool, token, options
@@ -121,7 +125,7 @@ class _PooledClient:
     PLUGIN_NAME,
     "HuangGuaKnn",
     "把华为运动健康（网页端）的睡眠 / 静息心率 / HRV / 训练数据接进 AstrBot",
-    "v0.5.4",
+    "v0.6.0",
 )
 class HuaweiHealthPlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig):
@@ -137,6 +141,7 @@ class HuaweiHealthPlugin(Star):
         self._state_lock = threading.RLock()
         self._auth_epoch = 0
         self._data_epoch = 0
+        self._renewed_from = None
         self._state_error = False
         self.account_transition_pending = False
         self._closed = False
@@ -162,6 +167,7 @@ class HuaweiHealthPlugin(Star):
                 pass
         # 权限白名单在 initialize() 里构建（含格式校验）；None 表示「尚未构建」。
         self._umo_whitelist = None
+        self._saving_permissions = None
         self._invalid_umos = []
         self.logger = logger
 
@@ -433,14 +439,13 @@ class HuaweiHealthPlugin(Star):
 
     QUERY_TIMEOUT = 90
 
-    async def _cached(self, key: str, producer, ttl: int = None, force: bool = False, deadline=None):
+    async def _cached(self, key: str, producer, ttl: int = None, force: bool = False,
+                      deadline=None, *, allow_refresh=True):
         """Share work only within the current account/cache generation."""
         epoch, data_epoch = self._auth_epoch, self._data_epoch
         self._assert_current(epoch, data_epoch)
-        enabled = _int_cfg(self.config.get("data_ttl"), 600, 0, 86400) > 0
-        ttl = _int_cfg(self.config.get("data_ttl"), 600, 0, 86400) if ttl is None else ttl
-        if not enabled:
-            ttl = 0
+        configured = _int_cfg(self.config.get("data_ttl"), 600, 0, 86400)
+        ttl = configured if ttl is None else min(configured, ttl)
         deadline = time.monotonic() + self.QUERY_TIMEOUT if deadline is None else deadline
 
         def lookup():
@@ -450,7 +455,7 @@ class HuaweiHealthPlugin(Star):
                 value = self.store.get(key, missing)
                 return value is not missing, value
 
-        if enabled and not force:
+        if ttl > 0 and not force:
             async with asyncio.timeout(max(0, deadline - time.monotonic())):
                 found, hit = await asyncio.to_thread(lookup)
             if time.monotonic() >= deadline:
@@ -467,6 +472,11 @@ class HuaweiHealthPlugin(Star):
                     nonlocal used_token
                     self._assert_current(epoch, data_epoch)
                     client = await self._client(force=force_auth, stale_token=used_token if force_auth else "")
+                    # 只有等待认证的请求可以通知上层重读。已经取到的旧数据
+                    # 仍走严格的 publish 校验，外部换号/刷新也不会命中。
+                    if self._renewed_from == (epoch, data_epoch):
+                        self._assert_current(epoch, data_epoch + 1)
+                        raise _SessionRenewed("后台登录已完成，正在重新获取数据。")
                     self._assert_current(epoch, data_epoch)
                     used_token = client.token
                     if isinstance(client, _PooledClient):
@@ -478,6 +488,8 @@ class HuaweiHealthPlugin(Star):
                         try:
                             result = await run()
                         except AuthExpired:
+                            if not allow_refresh:
+                                raise
                             self.logger.warning("[华为健康] token 失效，重新认证…")
                             result = await run(True)
                         def publish():
@@ -543,7 +555,9 @@ class HuaweiHealthPlugin(Star):
                 # cookie file. Wrong/missing keys must preserve recoverable data.
                 result = mutator() if mutator else None
                 if clear_cookies:
-                    self.auth.clear_cookies()
+                    self.auth.clear_cookies(self._configured_cookie_digest())
+                    # 清除后先前的 Cookie 归属已无效，不能继续沿用。
+                    self.store.bind_auth_cache(None)
             except Exception:
                 # No query may use partially updated credentials after a failed change.
                 raise
@@ -606,6 +620,13 @@ class HuaweiHealthPlugin(Star):
         raw = (self.config.get("cookie_json") or "").strip()
         fields = {name: self.config.get("cookie_" + name, "") for name, _, _ in MIN_COOKIE_SPECS}
         return raw, fields
+
+    def _configured_cookie_digest(self):
+        try:
+            return HuaweiAuth.config_cookie_digest(*self._configured_cookies())
+        except HuaweiAuthError:
+            # Malformed input cannot be imported on restart.
+            return None
 
     def _private_cookie_digest(self, digest):
         return self.store.owner_digest("cookie-v1", digest.encode("ascii")) if digest else None
@@ -750,9 +771,7 @@ class HuaweiHealthPlugin(Star):
             self.store.bind_auth_cache(binding, continuation=continuation, revoke_token=True,
                                        discard=continuation is None)
             self.login_manager.set_login_mode("password", strict=True)
-            self.auth.clear_cookies()
-            if config_digest:
-                self.auth._write_config_marker(config_digest, strict=True)
+            self.auth.clear_cookies(config_digest)
             try:
                 self.login_manager.clear_cooldown()
             except Exception:
@@ -772,12 +791,7 @@ class HuaweiHealthPlugin(Star):
                 if self._closed:
                     raise StateChanged("插件已停用，请重新启用后修改登录状态。")
                 self._recover_account_transition_blocking()
-                raw, fields = self._configured_cookies()
-                try:
-                    digest = HuaweiAuth.config_cookie_digest(raw, fields)
-                except HuaweiAuthError:
-                    # Malformed config cannot be imported on restart.
-                    digest = None
+                digest = self._configured_cookie_digest()
                 previous = self.store.current_auth_binding()
                 continuation = None
                 if (previous and previous[0] == "password"
@@ -830,6 +844,13 @@ class HuaweiHealthPlugin(Star):
                     raise
             return n
 
+    def _replace_cookie_session(self, raw, fields):
+        """显式导入已持有状态锁，并已作废登录代数。新会话不继承旧归属。"""
+        auth = self.auth
+        n = auth.import_cookie_sources(raw, fields, replace_existing=True)
+        self.store.bind_auth_cache(None)
+        return n
+
     def _commit_login_result(self, session, cookies, token, expire_at):
         with self._state_lock:
             manager = self.login_manager
@@ -857,6 +878,17 @@ class HuaweiHealthPlugin(Star):
                                     and self._binding_matches_source(previous) else None)
                 else:
                     binding = self._cookie_binding(cookie, continuation)
+                same_password = bool(continuation and continuation[0] == "password")
+                # 清空 Cookie 或首次迁移后没有旧绑定。必须确实提交了已核对的
+                # 配置账号，且没有注入其他会话，才能视为该账号的首次登录。
+                first_password = (previous is None and submitted and not injected
+                                  and binding and binding[0] == "password"
+                                  and not self.auth.load_cookies() and not self.store.get("token"))
+                renewable = ((same_password or first_password)
+                             and getattr(session, "mode", None) == "auto"
+                             and getattr(session, "_headless", False)
+                             and not getattr(session, "manual", True)
+                             and getattr(session, "_data_epoch", None) == self._data_epoch)
                 # 这里的账号切换同样是一次「数据代际」变更：在飞的旧账号查询会在
                 # publish 时用 (auth_epoch, data_epoch) 复核，不推进代际就会被放行，
                 # 把上一个账号的健康数据写进新账号的缓存（最长 data_ttl）。
@@ -868,6 +900,8 @@ class HuaweiHealthPlugin(Star):
                                            discard=continuation is None)
                 self.store.set("token", {"token": token, "expire_at": expire_at,
                                          "obtained_at": time.strftime("%Y-%m-%d %H:%M:%S")})
+                if renewable:
+                    self._renewed_from = (self._auth_epoch, self._data_epoch - 1)
                 return True
 
     @staticmethod
@@ -1112,47 +1146,55 @@ class HuaweiHealthPlugin(Star):
 
     @staticmethod
     def _fmt_weight(parsed: dict) -> str:
-        """体重概览。
+        """只展示体重字段。日均和区间均值分开，跳过没有数值的日期。"""
+        def weight_stats(row):
+            for name, stats in row.items():
+                if (str(name).lower().replace("_", "") in ("weight", "bodyweight")
+                        and isinstance(stats, dict)):
+                    return stats
+            return {}
 
-        v0.4.1：不再读 ``statistics["last"]``——``STRATEGY`` 里从来没有 ``LAST``，
-        服务端不会返回这个字段，v0.4.0 的「最新」其实一直是区间均值。
-        现在用「按天明细的最后一天」作为最近一天的值；**只有那一天真的有这个字段**
-        才标「最近一天（日期）」，否则老老实实写「均」。
-        """
-        overall = parsed.get("overall") or {}
-        daily = parsed.get("daily") or []
-        if not overall and not daily:
-            return "没有体重记录"
-        last = daily[-1] if daily else {}
-        lines = []
-        for field, st in overall.items():
-            latest = st.get("avg")
-            label = "均"
-            day_stats = last.get(field) if isinstance(last, dict) else None
-            if isinstance(day_stats, dict) and (day_stats.get("avg") is not None
-                                                or day_stats.get("max") is not None):
-                latest = day_stats.get("avg", day_stats.get("max"))
-                if last.get("day"):
-                    label = "最近一天（%s）" % last["day"]
-            lines.append("%s：%s %s kg ｜ 均 %s ｜ 共 %s 条" % (
-                field, label, latest, st.get("avg"), st.get("count")))
-        # 日明细只打印 overall 里出现过的字段，避免把桶里别的指标当体重
-        for item in daily[-5:]:
-            day = item.get("day")
-            for field in overall:
-                st = item.get(field)
-                if isinstance(st, dict):
-                    lines.append("  %s  %s kg" % (day, st.get("avg", st.get("max", "-"))))
+        overall = weight_stats(parsed.get("overall") or {})
+        days = []
+        for row in parsed.get("daily") or []:
+            if not isinstance(row, dict) or not row.get("day"):
+                continue
+            stats = weight_stats(row)
+            for key, label in (("avg", "日均"), ("max", "当日最高"), ("min", "当日最低")):
+                if stats.get(key) not in (None, ""):
+                    days.append("%s  %s %s kg" % (row["day"], label, stats[key]))
                     break
-        return "\n".join(lines)
+        lines = []
+        if days:
+            lines.append("最近一天  " + days[-1])
+        if overall.get("avg") not in (None, ""):
+            lines.append("区间均值 %s kg" % overall["avg"])
+        if overall.get("count") is not None:
+            lines.append("共 %s 条体重记录" % overall["count"])
+        if len(days) > 1:
+            lines.extend("  " + day for day in reversed(days[-5:-1]))
+        return "\n".join(lines) or "没有体重记录"
+
+    @staticmethod
+    def _activity_page(client, days, limit):
+        # JSON 序列化会丢失 list 子类属性，必须把总数与当前页一起写入缓存。
+        records = client.activities(days, limit)
+        return {"records": list(records), "total": getattr(records, "total", None)}
 
     @classmethod
-    def _fmt_acts(cls, acts: list, days: int = 30, limit: int = 5, timezone: str = DEFAULT_TIMEZONE) -> str:
+    def _fmt_acts(cls, acts, days: int = 30, limit: int = 5, timezone: str = DEFAULT_TIMEZONE) -> str:
         """运动记录列表（距离按米、时长按毫秒换算后带单位输出）。"""
+        total = getattr(acts, "total", None)
+        if isinstance(acts, dict):
+            total, acts = acts.get("total"), acts.get("records")
         if not acts:
             return "最近 %d 天没有运动记录" % days
-        lines = ["最近 %d 天共 %d 条：" % (days, len(acts))]
-        for a in acts[:limit]:
+        shown = acts[:limit]
+        header = "最近 %d 天" % days
+        if type(total) is int and total >= len(acts):
+            header += "共 %d 条" % total
+        lines = [header + "，显示最近 %d 条" % len(shown)]
+        for a in shown:
             def v(*ks):
                 for k in ks:
                     if a.get(k) is not None:
@@ -1180,17 +1222,17 @@ class HuaweiHealthPlugin(Star):
 
     # ================= 内部：总览 =================
 
-    #: 总览的 9 项数据（key, 标题, 缓存秒数）。LLM 工具与 WebUI 共用这一份定义。
+    #: 总览的 9 项数据（key, 标题）。所有查询入口统一使用配置中的 data_ttl。
     OVERVIEW_ITEMS = (
-        ("heart", "静息心率（近 7 天）", 600),
-        ("sleep", "睡眠（近 7 晚）", 600),
-        ("hrv", "睡眠 HRV", 600),
-        ("stress", "压力（近 7 天）", 600),
-        ("weight", "体重", 600),
-        ("zones", "心率区间", 600),
-        ("perf", "运动能力与预测成绩", 3600),
-        ("pb", "个人纪录", 3600),
-        ("acts", "近期运动", 600),
+        ("heart", "静息心率（近 7 天）"),
+        ("sleep", "睡眠（近 7 晚）"),
+        ("hrv", "睡眠 HRV"),
+        ("stress", "压力（近 7 天）"),
+        ("weight", "体重"),
+        ("zones", "心率区间"),
+        ("perf", "运动能力与预测成绩"),
+        ("pb", "个人纪录"),
+        ("acts", "近期运动"),
     )
     #: 总览的整体预算。单次 HTTP 最坏 95 秒、并发上限 3 → 3 轮最坏 285 秒，
     #: 远超 AstrBot 的 120 秒工具超时，所以这里必须自己兜一个上限。
@@ -1205,10 +1247,33 @@ class HuaweiHealthPlugin(Star):
         now = datetime.datetime.now(tz)
         return json.dumps([key, now.strftime("%z"), now.strftime("%Y-%m-%d"),
                            self.config.get("client_id") or DEFAULT_CLIENT_ID,
-                           self.config.get("api_version") or DEFAULT_VERSION], separators=(",", ":"))
+                           self.config.get("api_version") or DEFAULT_VERSION,
+                           _int_cfg(self.config.get("data_ttl"), 600, 0, 86400)], separators=(",", ":"))
 
-    async def _query(self, key, producer, ttl=None, deadline=None):
-        return await self._cached(self._query_key(key), producer, ttl=ttl, deadline=deadline)
+    async def _read_with_renewal(self, read, deadline):
+        """只重建一次查询，沿用原截止时间，不再因 401 触发第二次认证。"""
+        epoch, data_epoch = self._auth_epoch, self._data_epoch
+        try:
+            result = await read(True)
+        except _SessionRenewed:
+            data_epoch += 1
+            self._assert_current(epoch, data_epoch)
+            if time.monotonic() >= deadline:
+                raise TimeoutError("取数超时，请稍后重试")
+            result = await read(False)
+        self._assert_current(epoch, data_epoch)
+        return result
+
+    async def _query(self, key, producer, ttl=None, deadline=None, *, allow_refresh=True):
+        async def read(refresh):
+            return await self._cached(self._query_key(key), producer, ttl=ttl,
+                                      deadline=deadline, allow_refresh=refresh)
+
+        if deadline is not None:
+            # 组合查询由外层统一处理重读，不能只重读部分分项。
+            return await read(allow_refresh)
+        deadline = time.monotonic() + self.QUERY_TIMEOUT
+        return await self._read_with_renewal(read, deadline)
 
     def _overview_specs(self):
         tz = self._timezone()
@@ -1223,7 +1288,7 @@ class HuaweiHealthPlugin(Star):
             "zones": ("zones", lambda c: c.heart_rate_zones(), self._fmt_zones),
             "perf": ("perf", lambda c: c.athletic_performance(), self._fmt_perf),
             "pb": ("pb", lambda c: c.personal_bests("running"), self._fmt_pb),
-            "acts": ("act:30:5", lambda c: c.activities(30, 5),
+            "acts": ("act:30:5", lambda c: self._activity_page(c, 30, 5),
                      lambda d: self._fmt_acts(d, 30, 5, timezone=tz)),
         }
 
@@ -1231,20 +1296,31 @@ class HuaweiHealthPlugin(Star):
         """All composite tools share one deadline and retain successful sections."""
         timeout = self.QUERY_TIMEOUT if timeout is None else timeout
         deadline = time.monotonic() + timeout
+        return await self._read_with_renewal(
+            lambda refresh: self._run_items_once(specs, timeout, deadline, refresh), deadline)
+
+    async def _run_items_once(self, specs, timeout, deadline, allow_refresh):
         epoch, data_epoch = self._auth_epoch, self._data_epoch
         sem = asyncio.Semaphore(3)
+        options = {"deadline": deadline}
+        if not allow_refresh:
+            options["allow_refresh"] = False
 
         async def one(key, title, producer, formatter, ttl):
             async with sem:
                 try:
-                    raw = await self._query(key, producer, ttl=ttl, deadline=deadline)
+                    self._assert_current(epoch, data_epoch)
+                    raw = await self._query(key, producer, ttl=ttl, **options)
                     return {"key": key, "title": title, "ok": True, "text": formatter(raw)}
+                except _SessionRenewed:
+                    raise
                 except Exception as exc:
                     return {"key": key, "title": title, "ok": False, "text": self._err(exc)}
 
         tasks = [asyncio.create_task(one(*spec)) for spec in specs]
         try:
-            done, _ = await asyncio.wait(tasks, timeout=max(0, deadline - time.monotonic()))
+            done, _ = await asyncio.wait(tasks, timeout=max(0, deadline - time.monotonic()),
+                                         return_when=asyncio.FIRST_EXCEPTION)
             results = []
             for spec, task in zip(specs, tasks):
                 if task in done:
@@ -1263,11 +1339,11 @@ class HuaweiHealthPlugin(Star):
     async def _overview_items(self, timeout=None):
         producers = self._overview_specs()
         specs = []
-        for key, title, ttl in self.OVERVIEW_ITEMS:
+        for key, title in self.OVERVIEW_ITEMS:
             cache_key, producer, formatter = producers[key]
-            specs.append((cache_key, title, producer, formatter, ttl))
+            specs.append((cache_key, title, producer, formatter, None))
         items = await self._run_items(specs, self.OVERVIEW_TIMEOUT if timeout is None else timeout)
-        for item, (key, _, _) in zip(items, self.OVERVIEW_ITEMS):
+        for item, (key, _) in zip(items, self.OVERVIEW_ITEMS):
             item["key"] = key
         return items
 
@@ -1284,6 +1360,9 @@ class HuaweiHealthPlugin(Star):
 
     def _permission_config(self) -> dict:
         """实时读权限分组（不缓存成模块级常量：热路径可能再次用到配置）。"""
+        # AstrBot 在物理写盘前就会更新字典，权限只能在提交成功后生效。
+        if self._saving_permissions is not None:
+            return self._saving_permissions
         raw = self.config.get(PERMISSION_SECTION)
         return raw if isinstance(raw, dict) else {}
 
@@ -1516,7 +1595,7 @@ class HuaweiHealthPlugin(Star):
              lambda d: self._metric_text(d, "bpm", 1, "静息心率", count_label="天"), None),
             ("sleep:3", "睡眠", lambda c: c.sleep_records(3),
              lambda d: self._sleep_text(d, 3, night_only=True, timezone=tz, limit=1), None),
-            ("act:7:10", "近期运动", lambda c: c.activities(7, 10),
+            ("act:7:10", "近期运动", lambda c: self._activity_page(c, 7, 10),
              lambda d: self._fmt_acts(d, 7, 10, timezone=tz), None),
         ]
         try:
@@ -1588,10 +1667,10 @@ class HuaweiHealthPlugin(Star):
         limit = _int_cfg(limit, 10, 1, 50)
         try:
             acts = await self._query("act:%d:%d" % (days, limit),
-                                      lambda c: c.activities(days, limit))
+                                       lambda c: self._activity_page(c, days, limit))
         except Exception as exc:
             return self._err(exc)
-        if not acts:
+        if not acts.get("records"):
             return "最近 %d 天没有运动记录。" % days
         return self._fmt_acts(acts, days, limit, timezone=self._timezone())
 
@@ -1604,8 +1683,8 @@ class HuaweiHealthPlugin(Star):
         if not self._is_allowed(event):
             return self._deny_text(event)
         specs = [
-            ("perf", "运动能力评估", lambda c: c.athletic_performance(), self._fmt_perf, 3600),
-            ("pb", "跑步个人纪录", lambda c: c.personal_bests("running"), self._fmt_pb, 3600),
+            ("perf", "运动能力评估", lambda c: c.athletic_performance(), self._fmt_perf, None),
+            ("pb", "跑步个人纪录", lambda c: c.personal_bests("running"), self._fmt_pb, None),
         ]
         try:
             return self._items_text(await self._run_items(specs))

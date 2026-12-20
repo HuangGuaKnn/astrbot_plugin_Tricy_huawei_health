@@ -560,6 +560,20 @@ class HuaweiAuth:
     def load_cookies(self):
         return self._load_cookie_snapshot()[0]
 
+    def has_encrypted_session(self) -> bool:
+        """只认同一次读取中可解密、包含完整必要字段的加密文件。"""
+        with self._cookie_lock:
+            try:
+                with open(self.cookie_file, "rb") as stream:
+                    raw = stream.read(1024 * 1024 + 1)
+                if not raw.startswith((AES_MAGIC, COOKIE_MAGIC)):
+                    return False
+                cookies = self._deserialize_cookies(raw)
+            except (OSError, HuaweiAuthError):
+                return False
+        names = {c.get("name") for c in cookies if str(c.get("value") or "").strip()}
+        return all(name in names for name in REQUIRED_COOKIES)
+
     def save_cookies(self, cookies, expected_mtime_ns=None):
         # 原子替换防止进程中断留下半份 JSON，且与导入/清除使用同一把锁。
         with self._cookie_lock:
@@ -639,12 +653,22 @@ class HuaweiAuth:
 
     def _write_config_marker(self, digest: str, *, strict=False) -> None:
         try:
-            with open(self._marker_path(), "w", encoding="utf-8") as f:
-                f.write(digest)
-                if strict:
-                    f.flush()
-                    os.fsync(f.fileno())
-            harden_file_permissions(self._marker_path())
+            with self._cookie_lock:
+                parent = os.path.dirname(self.cookie_file) or "."
+                fd, tmp = tempfile.mkstemp(prefix=".hw_cookies.", suffix=".tmp", dir=parent)
+                try:
+                    with os.fdopen(fd, "w", encoding="utf-8") as f:
+                        f.write(digest)
+                        if strict:
+                            f.flush()
+                            os.fsync(f.fileno())
+                    os.replace(tmp, self._marker_path())
+                    harden_file_permissions(self._marker_path())
+                finally:
+                    try:
+                        os.unlink(tmp)
+                    except FileNotFoundError:
+                        pass
         except OSError as exc:
             if strict:
                 raise
@@ -746,19 +770,16 @@ class HuaweiAuth:
         self.save_cookies(merged)
         self.clear_failure()
 
-    def clear_cookies(self):
-        """清除 cookie 文件并与导入、认证回写串行，避免并发恢复旧文件。"""
+    def clear_cookies(self, config_digest=None):
+        """先记录已弃用的原始配置，再删文件。即使清理配置落盘失败也不能重放。"""
         with self._cookie_lock:
+            if config_digest:
+                self._write_config_marker(config_digest, strict=True)
             self.purge_stale_tmp()
             try:
                 os.unlink(self.cookie_file)
             except FileNotFoundError:
                 pass
-            for suffix in (CONFIG_MARKER_SUFFIX,):
-                try:
-                    os.unlink(self.cookie_file + suffix)
-                except OSError:
-                    pass
 
     # ---------- 失败冷却 ----------
 
