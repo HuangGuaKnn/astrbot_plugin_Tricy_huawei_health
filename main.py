@@ -125,7 +125,7 @@ class _PooledClient:
     PLUGIN_NAME,
     "HuangGuaKnn",
     "把华为运动健康（网页端）的睡眠 / 静息心率 / HRV / 训练数据接进 AstrBot",
-    "v0.6.0",
+    "v0.6.1",
 )
 class HuaweiHealthPlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig):

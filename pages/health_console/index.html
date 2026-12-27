@@ -1,237 +1,428 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>华为运动健康 · 控制面板</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>华为运动健康 · AstrBot</title>
 <style>
-  :root{
-    --bg:#fafafa; --panel:#fff; --line:#e4e4e7; --fg:#18181b; --muted:#676771;
-    --accent:#2563eb; --ok:#15803d; --warn:#b45309; --err:#b91c1c; --code:#f4f4f5; --bar-bg:rgba(250,250,250,.92);
-  }
-  @media (prefers-color-scheme: dark){
-    :root{ --bg:#0f0f11; --panel:#17171a; --line:#2a2a30; --fg:#e9e9ec; --muted:#8f8f99;
-           --accent:#6ea8fe; --ok:#4ade80; --warn:#fbbf24; --err:#f87171; --code:#1e1e22; --bar-bg:rgba(15,15,17,.94); }
-  }
-  html[data-theme="dark"]{ --bg:#0f0f11; --panel:#17171a; --line:#2a2a30; --fg:#e9e9ec; --muted:#8f8f99;
-           --accent:#6ea8fe; --ok:#4ade80; --warn:#fbbf24; --err:#f87171; --code:#1e1e22; --bar-bg:rgba(15,15,17,.94); }
-  html[data-theme="light"]{ --bg:#fafafa; --panel:#fff; --line:#e4e4e7; --fg:#18181b; --muted:#676771;
-           --accent:#2563eb; --ok:#15803d; --warn:#b45309; --err:#b91c1c; --code:#f4f4f5; --bar-bg:rgba(250,250,250,.92); }
-
-  *{box-sizing:border-box}
-  body{
-    margin:0; padding:18px 18px 40px; background:var(--bg); color:var(--fg);
-    font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
-  }
-  .wrap{max-width:880px;margin:0 auto}
-header{display:flex;align-items:baseline;gap:10px;margin-bottom:4px;position:sticky;top:0;z-index:50;background:var(--bar-bg);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);padding:10px 12px;margin-left:-12px;margin-right:-12px;border-radius:0 0 12px 12px}
-  h1{font-size:17px;font-weight:600;margin:0;letter-spacing:.2px}
-  .ver{font-size:12px;color:var(--muted)}
-  .sub{font-size:12.5px;color:var(--muted);margin:0 0 14px}
-  .theme-btn{margin-left:auto}
-  h2{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;
-     color:var(--muted);margin:22px 0 10px}
-  h2.cfg-h2{margin:20px 0 8px}
-  h2.cfg-h2:first-child{margin-top:0}
-
-  /* ---------- Tab ---------- */
-.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin:0 0 18px;position:sticky;top:var(--chrome-h,44px);z-index:49;background:var(--bar-bg);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
-    overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
-  .tab{flex:0 0 auto;background:none;border:0;border-bottom:2px solid transparent;
-    color:var(--muted);padding:8px 12px;font-size:13.5px;cursor:pointer;white-space:nowrap;
-    transition:color .12s,border-color .12s}
-  .tab:hover{color:var(--fg)}
-  .tab[aria-selected="true"]{color:var(--fg);border-bottom-color:var(--accent);font-weight:600}
-  .panel[hidden]{display:none}
-
-  /* ---------- 卡片 ---------- */
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
-  .card + .card{margin-top:10px}
-  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px}
-  .cell{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px;
-    display:flex;flex-direction:column;gap:3px}
-  .cell .k{font-size:11.5px;color:var(--muted);letter-spacing:.03em}
-  .cell .v{font-size:13.5px;line-height:1.5;word-break:break-all}
-  .cell .note{font-size:11.5px;color:var(--muted);line-height:1.5}
-  .kv{display:flex;flex-direction:column;gap:2px}
-  .kv .k{font-size:11.5px;color:var(--muted);letter-spacing:.03em}
-  .kv .v{font-size:13px;word-break:break-all}
-  .mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px}
-
-  .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;vertical-align:1px}
-  .dot.ok{background:var(--ok)} .dot.warn{background:var(--warn)} .dot.err{background:var(--err)}
-
-  table{width:100%;border-collapse:collapse;font-size:12.5px}
-  th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
-  th{color:var(--muted);font-weight:500;font-size:11px;letter-spacing:.06em;text-transform:uppercase}
-  tr:last-child td{border-bottom:none}
-  #s_keys{margin-top:6px}
-  #s_keys .mono{font-size:11.5px;line-height:1.45}
-
-  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-  button.act{background:var(--panel);border:1px solid var(--line);color:var(--fg);
-    border-radius:6px;padding:7px 14px;font-size:13px;cursor:pointer;
-    transition:border-color .12s,color .12s}
-  button.act:hover{border-color:var(--accent);color:var(--accent)}
-  button.act[disabled]{opacity:.5;cursor:default}
-  button.act.primary{background:var(--accent);border-color:var(--accent);color:var(--panel)}
-  button.act.primary:hover{filter:brightness(.96);color:var(--panel)}
-  button.act.danger:hover{border-color:var(--err);color:var(--err)}
-  button.act.sm{padding:4px 10px;font-size:12px}
-  button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
-  .confirm-dialog{
-    width:min(390px,calc(100% - 28px));max-width:none;max-height:calc(100% - 28px);
-    margin:auto;padding:22px;border:0;border-radius:12px;overflow:auto;
-    background:var(--panel);color:var(--fg);box-shadow:0 14px 46px rgba(0,0,0,.22)
-  }
-  .confirm-dialog::backdrop{background:rgba(12,15,23,.54)}
-  .confirm-dialog h2{font-size:17px;color:inherit;letter-spacing:normal;text-transform:none;margin:0}
-  .confirm-dialog p{margin:8px 0 22px;line-height:1.7;overflow-wrap:anywhere}
-  .confirm-dialog .row{justify-content:flex-end;gap:10px}
-  .confirm-dialog button.act{min-height:40px;min-width:74px;font-size:14px}
-  .confirm-dialog button.act.proceed{color:var(--panel);background:var(--accent);border-color:transparent}
-  .confirm-dialog button.act.proceed.danger{background:var(--err)}
-  .confirm-dialog button.act.proceed:hover{filter:brightness(.93)}
-  @media (max-width:420px){
-    .confirm-dialog{padding:18px}
-    .confirm-dialog button.act{min-height:44px;flex:1 1 auto}
-  }
-
-  textarea,input.field-input,.credential-field input,#loginSmsCode{
-    background:var(--code);color:var(--fg);border:1px solid var(--line);border-radius:6px;
-    padding:8px 9px;font-size:13px;font-family:inherit;
-  }
-  textarea{width:100%;min-height:110px;font-size:12px;
-    font-family:ui-monospace,SFMono-Regular,Consolas,monospace;resize:vertical}
-  textarea:focus,input.field-input:focus,
-  .credential-field input:focus,#loginSmsCode:focus{outline:none;border-color:var(--accent)}
-
-  .credential-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));
-    gap:8px;margin:10px 0}
-  .credential-field{display:flex;flex-direction:column;gap:3px;color:var(--muted);font-size:11.5px}
-  .credential-field input{width:100%;font-size:12px;
-    font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
-
-  pre{background:var(--code);border:1px solid var(--line);border-radius:6px;padding:12px;
-    font-size:12.5px;line-height:1.65;overflow:auto;margin:0;white-space:pre-wrap;word-break:break-word;
-    font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
-  #diagLog{font-size:11.5px;max-height:260px;margin-top:8px}
-
-  .msg{margin-top:10px;font-size:12.5px;min-height:18px}
-  .msg.ok{color:var(--ok)} .msg.err{color:var(--err)} .msg.info{color:var(--muted)}
-  .hint{font-size:12px;color:var(--muted);margin-top:8px;line-height:1.7}
-  code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:12px}
-  .sep{height:1px;background:var(--line);margin:16px 0}
-
-  .diag{display:flex;align-items:center;gap:10px;flex-wrap:wrap;
-    background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 14px;font-size:12.5px}
-  .diag .st{color:var(--muted)}
-  #diagBox{margin-top:8px}
-
-  /* ---------- 数据概览 ---------- */
-  .ovgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:10px}
-  .ovbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
-  .ovcard{border:1px solid var(--line);border-radius:8px;padding:12px 14px;background:var(--code)}
-  .ovcard h3{font-size:12.5px;font-weight:600;margin:0 0 8px;display:flex;align-items:center;gap:6px;
-    color:var(--fg);cursor:pointer;user-select:none}
-  .ovcard h3 .caret{width:12px;height:12px;margin-left:auto;color:var(--muted);
-    transition:transform .12s}
-  .ovcard.collapsed h3{margin-bottom:0}
-  .ovcard.collapsed h3 .caret{transform:rotate(-90deg)}
-  .ovcard.collapsed pre{display:none}
-  .ovcard pre{background:none;border:none;padding:0;font-size:12px;line-height:1.62}
-  .ovcard.bad h3{color:var(--err)}
-  .login-state{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:10px;font-size:13px}
-  .login-state .left{color:var(--muted)}
-  .login-state .deadline{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;
-    color:var(--muted);font-size:12px}
-
-  /* ---------- 设置表单 ---------- */
-  .fields{display:flex;flex-direction:column}
-  .part-title{font-size:11.5px;color:var(--muted);letter-spacing:.04em;margin:14px 0 2px;
-    padding-top:10px;border-top:1px solid var(--line)}
-  .card > .part-title:first-of-type{margin-top:4px;padding-top:0;border-top:none}
-  .field{display:flex;flex-direction:column;gap:4px;padding:11px 0;border-bottom:1px solid var(--line)}
-  .field:last-child{border-bottom:none}
-  .field-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-  .field-label{font-size:13px;font-weight:600}
-  .field-key{font-size:11px;color:var(--muted);
-    font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
-  .field-hint{font-size:12px;color:var(--muted);line-height:1.6}
-  .field-input{width:100%;max-width:440px}
-  .field-input.num{max-width:180px}
-  .field .row .field-input{flex:1 1 240px}
-  textarea.field-input{max-width:100%;min-height:88px;
-    font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px}
-  .field.field-err .field-input,.field.field-err .taglist,.field.field-err .check-line{
-    border-color:var(--err)}
-  .field.field-err .field-label{color:var(--err)}
-  .field-err-text{display:none;font-size:12px;color:var(--err)}
-  .field.field-err .field-err-text{display:block}
-  .check-line{display:inline-flex;align-items:center;gap:7px;font-size:13px;cursor:pointer;
-    border:1px solid transparent;border-radius:6px;padding:2px 4px;width:max-content}
-  .check-line input{accent-color:var(--accent);width:15px;height:15px;cursor:pointer}
-  .chip{font-size:11px;padding:0 6px;border:1px solid var(--line);border-radius:4px;color:var(--muted)}
-  .chip.on{color:var(--ok);border-color:var(--ok)}
-  .taglist{display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:var(--code);
-    border:1px solid var(--line);border-radius:6px;padding:6px;max-width:560px}
-  .tag{display:inline-flex;align-items:center;gap:3px;background:var(--panel);
-    border:1px solid var(--line);border-radius:4px;padding:2px 3px 2px 7px;
-    font:12px ui-monospace,SFMono-Regular,Consolas,monospace;max-width:100%}
-  .tag .tag-txt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .tag.bad{border-color:var(--err)}
-  .tag-x{background:none;border:0;color:var(--muted);cursor:pointer;font-size:14px;
-    line-height:1;padding:0 3px}
-  .tag-x:hover{color:var(--err)}
-  .taglist input{flex:1 1 180px;min-width:130px;background:transparent;border:0;color:var(--fg);
-    font:12px ui-monospace,SFMono-Regular,Consolas,monospace;padding:4px}
-  .taglist input:focus{outline:none}
-/* 吸顶保存条：跟着页面滚动一直可用。层级低于 tabs，避免遮住分区按钮。 */
-.savebar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;
-  position:sticky;top:calc(var(--chrome-h,44px) + var(--tabs-h,42px) + 8px);z-index:40;
-  background:var(--bar-bg);
-  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
-  border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:0 0 14px;
-  box-shadow:0 8px 24px rgba(0,0,0,.07)}
-.savebar .bar-note{font-size:12px;color:var(--muted);flex:1 1 240px;min-width:0}
-.savebar .bar-dirty{font-size:12px;color:var(--warn);font-weight:600}
-@media(max-width:640px){.savebar{top:calc(var(--chrome-h,40px) + var(--tabs-h,40px) + 6px)}}
-
-  /* ---------- toast ---------- */
-  #toast{position:fixed;right:16px;bottom:16px;z-index:20;max-width:min(430px,calc(100vw - 32px));
-    background:var(--panel);border:1px solid var(--accent);
-    border-radius:8px;padding:10px 14px;font-size:13px;color:var(--fg);
-    opacity:0;visibility:hidden;transition:opacity .15s,visibility .15s}
-  #toast.show{opacity:1;visibility:visible}
-  #toast.ok{border-color:var(--ok)}
-  #toast.err{border-color:var(--err)}
-  #toast.warn{border-color:var(--warn)}
-
-  @media (max-width:640px){
-    body{padding:14px 12px 32px}
-    .grid{grid-template-columns:1fr}
-    .ovgrid{grid-template-columns:1fr}
-    .tabs{margin-left:-12px;margin-right:-12px;padding:0 12px}
-    .field-input{max-width:100%}
-  }
-
-/* Cookie 导入方式互斥：另一组整体变灰，避免用户以为两组都要填。 */
-.field-disabled{opacity:.45;}
-.field-disabled input,.field-disabled textarea{background:#0000;cursor:not-allowed;}
-.cookie-mode{margin-bottom:16px;padding-bottom:12px;border-bottom:1px dashed var(--line,rgba(127,127,127,.25));}
-.cookie-mode .row{gap:18px;flex-wrap:wrap;}
-.cookie-mode label{display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:13px;}
+:root {
+  /* 桥接脚本会改写 data-theme 和行内 color-scheme，手动外观也要覆盖原生控件。 */
+  color-scheme:light !important;
+  --ground:#f6f7f9; --paper:#fff; --soft:#f4f6f8; --ink:#1a252e; --muted:#596772;
+  --line:#e3e7eb; --edge:#d4dbe1; --accent:#c13b14; --strong:#d34114;
+  --hover:#b6340d; --tint:#fff0e9; --hero:#ffebdf; --heroText:#492317; --heroSub:#724632;
+  --ok:#08765e; --mint:#e6f8f1; --warn:#875100; --sand:#fff5da; --err:#bd2833; --pink:#fff0f1;
+  --rail:224px; --g:clamp(20px,3.3vw,54px); --pad:clamp(20px,2.1vw,32px);
+  --ease:170ms cubic-bezier(.2,.75,.25,1);
+  font:14px/1.6 "Segoe UI","PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  font-variant-numeric:tabular-nums;
+}
+:root[data-console-theme="dark"],:root[data-theme="dark"]:not([data-console-theme]) {
+  color-scheme:dark !important;
+  --ground:#101619; --paper:#1a2227; --soft:#202c32; --ink:#f0f5f6; --muted:#acbcc6;
+  --line:#314048; --edge:#495962; --accent:#ff9a72; --strong:#c93d11;
+  --hover:#ac330e; --tint:#402b24; --hero:#382720; --heroText:#fff2ea; --heroSub:#e5c2af;
+  --ok:#61dabc; --mint:#173932; --warn:#ffd08a; --sand:#3d3020; --err:#ff9397; --pink:#402328;
+}
+* {box-sizing:border-box; scrollbar-width:thin; scrollbar-color:var(--edge) transparent}
+[hidden],:empty.msg,:empty.hint {display:none!important}
+::selection {background:#ffba99;color:#35190c}
+body {margin:0; background:var(--ground); color:var(--ink); overflow-wrap:anywhere}
+h1,h2,h3,p,dl,dd,pre,ol {margin:0}
+h1,h2,h3 {font-weight:650; line-height:1.35; text-wrap:balance}
+h1 {font-size:clamp(22px,2vw,29px); letter-spacing:-.025em}
+h2 {font-size:18px}
+h3 {font-size:15px}
+p {line-height:1.75}
+code,pre,.mono {font:13px/1.75 ui-monospace,Consolas,monospace; overflow-wrap:anywhere; white-space:pre-wrap}
+pre {padding:16px; border-radius:10px; background:var(--soft); margin:12px 0}
+.hint,.minor,small,.field-hint {color:var(--muted);font-size:13px; font-weight:400}
+.icon {flex:none; width:19px; height:19px; vertical-align:middle; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; fill:none}
+button,input,textarea {color:inherit; font:inherit; min-width:0; max-width:100%}
+button,summary,label:has(input[type=checkbox]),label:has(input[type=radio]) {cursor:pointer}
+button {
+  display:inline-flex; justify-content:center; align-items:center; gap:8px; min-height:40px;
+  border:1px solid var(--edge); padding:8px 15px; border-radius:10px; background:var(--paper);
+  color:var(--ink); font-weight:550; line-height:1.5; transition:color var(--ease),background var(--ease),border-color var(--ease);
+}
+button:hover:not(:disabled) {background:var(--soft);border-color:var(--muted)}
+button:active:not(:disabled) {transform:translateY(1px)}
+button:disabled {cursor:not-allowed; opacity:.52}
+button.primary, button.proceed {color:white; background:var(--strong); border-color:transparent}
+button.primary:hover:not(:disabled),button.proceed:hover:not(:disabled) {background:var(--hover);border-color:transparent}
+button.sm {font-size:13px; min-height:35px; padding:6px 12px}
+button.danger {color:var(--err)}
+button.danger:hover:not(:disabled) {background:var(--pink);border-color:var(--err)}
+button.proceed.danger,button.proceed.danger:hover {background:#ba2837;color:white}
+button.link {font-size:13px; gap:3px; color:var(--accent); min-height:32px; padding:2px 0; border:none; background:none}
+button.link:hover:not(:disabled) {color:var(--accent);background:none;text-decoration:underline;text-underline-offset:4px}
+.link .icon,.sm .icon {width:16px;height:16px}
+:focus-visible {outline:3px solid var(--accent);outline-offset:3px}
+h1:focus {outline:none}
+.row,.spread,.tools,.foot,.minor,.checksLine,.privacy,.checks label,.steps,.brand,.rail footer,summary {display:flex;align-items:center;gap:10px}
+.row,.spread,.checksLine {flex-wrap:wrap}
+.spread,.rail footer {justify-content:space-between}
+.rail {width:var(--rail); position:fixed; inset:0 auto 0 0; display:flex; flex-direction:column; background:var(--paper); border-right:1px solid var(--line); padding:32px 16px 22px; z-index:5; overflow:auto}
+.brand {margin:0 0 36px;gap:8px;line-height:1.35;font-size:14px;font-weight:700}
+.brand img {flex:none;border-radius:50%}
+#tabs {display:grid;gap:6px}
+.tab {font-size:15px; gap:14px; justify-content:flex-start; padding:12px 18px; min-height:48px; color:var(--muted); border:0; position:relative; font-weight:500}
+.tab b {font-weight:inherit}
+.tab .icon {width:21px; height:21px}
+.tab[aria-selected=true],.tab[aria-selected=true]:hover:not(:disabled) {background:var(--tint);color:var(--accent);font-weight:650}
+.tab em {height:7px;width:7px;background:var(--accent);border-radius:50%;margin-left:auto}
+.rail footer {margin:auto 9px 0; padding-top:32px; color:var(--muted); font-size:12px}
+main {margin-left:var(--rail);padding:0 var(--g) 48px; min-width:0}
+main>* {max-width:1130px; margin-inline:auto}
+header {display:flex; align-items:center; justify-content:space-between; gap:14px; padding:30px 0 24px}
+.tools {gap:10px}
+.tools button {font-size:13px; min-height:36px; padding:7px 12px}
+.tools .hint {margin-right:5px}
+.themes {display:flex;gap:2px; padding:3px; background:var(--paper); border:1px solid var(--edge); border-radius:11px}
+.themes button {min-height:28px; padding:4px 9px; gap:5px; border:0; border-radius:7px; color:var(--muted); white-space:nowrap}
+.themes .icon {width:16px;height:16px}
+.themes button[aria-pressed=true],.themes button[aria-pressed=true]:hover {background:var(--tint); color:var(--accent); font-weight:650}
+.themes button:focus-visible {outline-offset:0}
+[role=tabpanel]>:not([hidden])~:not([hidden]):not(:empty), #dashboard, #homeGuide:not(:empty), #prereqs:not([hidden]) {margin-top:20px}
+#loginGuide:empty,#loginGuide:has(>#environment[hidden]),#homeGuide:empty {display:none}
+#panel-login>#loginGuide:empty+#connection,#panel-login>#loginGuide:has(>#environment[hidden])+#connection {margin-top:0}
+[role=tabpanel] {animation:reveal .25s cubic-bezier(.15,.8,.25,1)}
+@keyframes reveal {from{opacity:.72;transform:translateY(4px)}}
+.surface,#accountSwitchRepair {border-radius:16px; border:1px solid var(--line); background:var(--paper); padding:var(--pad)}
+.hero {overflow:hidden;position:relative; border-radius:16px; background:var(--hero);color:var(--heroText); display:flex; align-items:center; min-height:clamp(182px,16vw,224px); padding:28px clamp(26px,3vw,44px)}
+.art {position:absolute; height:102%;width:auto;max-width:58%;right:-1px;top:-1%;pointer-events:none;overflow:visible}
+.intro {z-index:1; position:relative; max-width:58%}
+.intro h2 {font-size:clamp(24px,2.45vw,35px); letter-spacing:-.025em; font-weight:700}
+.intro p {margin-top:9px; color:var(--heroSub);font-size:15px}
+.intro .row {margin-top:22px}
+.intro button:not(.primary) {border-color:transparent}
+.dashboard {display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); gap:20px}
+.ledger {margin-top:12px}
+.ledger>div {display:flex;align-items:center;justify-content:space-between; gap:10px; min-height:49px; padding:7px 0}
+.ledger>div+div {border-top:1px solid var(--line)}
+.ledger dt,.paths dt {color:var(--muted);display:flex;align-items:center; gap:9px; flex-shrink:0}
+.ledger dd {text-align:right; font-weight:550; font-size:13px}
+.ledger dd .link {font-size:inherit;color:inherit;min-height:28px}
+.ledger .icon {width:17px;height:17px}
+.dot {display:inline-block; width:7px; height:7px; margin-right:7px; border-radius:50%; background:var(--muted);vertical-align:2px}
+.dot.ok {background:var(--ok)}
+.dot.warn {background:#df8914}
+.dot.err {background:var(--err)}
+.foot {border-top:1px solid var(--line);padding-top:16px;margin-top:8px;gap:8px}
+#c_perm_note {margin-top:8px}
+.privacy {text-wrap:pretty;align-items:flex-start;font-size:13px;background:var(--soft);border-radius:10px;padding:12px 14px;margin-top:16px;color:var(--muted)}
+.privacy .icon {margin-top:2px;width:17px;height:17px}
+.jump {display:flex; justify-content:flex-start; gap:14px; text-align:left; width:100%; border-color:var(--line); padding:17px var(--pad); border-radius:14px}
+.jump small {display:block;margin-top:3px}
+.jump .icon:first-child {color:var(--accent); width:23px; height:23px}
+.jump .icon:last-child,.choices .icon:last-child {margin-left:auto;color:var(--muted)}
+#environment .hint,.surface>h2+p,#setup>p {margin-top:7px}
+.choices,.inputs {display:grid;grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; margin-top:21px}
+.choices button {justify-content:flex-start; text-align:left; font-size:16px; border-color:var(--line);gap:15px; padding:20px; border-radius:13px}
+.choices button:hover:not(:disabled) {background:var(--tint);border-color:var(--accent)}
+.choices small {display:block; margin-top:5px; line-height:1.6}
+.choices .icon:first-child,.dataEmpty .icon {width:48px;height:48px; padding:11px; border-radius:14px; color:var(--accent);background:var(--tint)}
+.choices [data-env=server] .icon:first-child {color:var(--ok);background:var(--mint)}
+.checksLine {gap:10px 26px; margin:12px 0 0; font-size:13px; color:var(--muted)}
+.checksLine button {margin-left:auto}
+#checkIssues:not(:empty),.notice,#accountSwitchRepair {border-color:transparent;border-radius:12px; color:var(--warn);background:var(--sand); padding:16px 20px;margin-bottom:16px}
+#checkIssues>div {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap; gap:4px}
+#checkIssues .link {color:inherit;text-decoration:underline;text-underline-offset:4px}
+.notice p,#accountSwitchRepair p {margin:8px 0}
+.steps {list-style:none; padding:0; counter-reset:step; font-size:13px}
+.steps li {display:flex;gap:7px;align-items:center;color:var(--muted)}
+.steps li::before {counter-increment:step;content:counter(step);min-width:24px;line-height:24px;text-align:center;background:var(--soft);border-radius:50%; font-weight:600}
+.steps li+li:before {margin-left:4px}
+.steps li:not(:last-child)::after {content:"";width:26px;height:1px;background:var(--edge); margin-left:6px}
+.steps [aria-current=step] {color:var(--accent); font-weight:650}
+.steps [aria-current=step]::before {background:var(--strong);color:white}
+#connection>.spread:first-child {border-bottom:1px solid var(--line);padding-bottom:18px;margin-bottom:22px}
+#remoteMethods,#startOptions .row,#session .row+.row,#session p+.row,#management .row,#setup>p+.row,.faq .row,.faq p+button {margin-top:16px}
+#loginModeHint {margin-top:16px}
+#loginState {font-size:20px}
+#loginHint {max-width:44em}
+#loginMsg {margin-top:14px}
+#versionInfo {color:var(--muted);font-size:13px}
+#connection .foot #btnLoginStatus {margin-left:auto}
+#loginDeadline {font-weight:650;color:var(--accent)}
+#loginSmsCode {width:165px}
+#connection .foot {margin-top:20px;padding-top:14px}
+details {margin-top:14px; border-top:1px solid var(--line);padding-top:14px}
+summary {min-height:35px;list-style:none;font-weight:600}
+summary::-webkit-details-marker {display:none}
+summary::after {content:"";flex-shrink:0;display:block;width:7px;height:7px;border:solid var(--muted);border-width:0 1.6px 1.6px 0;transform:rotate(45deg);margin:0 6px 4px auto; transition:transform var(--ease)}
+details[open]>summary::after {transform:rotate(-135deg);margin-bottom:-4px}
+summary:hover {color:var(--accent)}
+#preferences {border:0;padding:0}
+#preferences summary {width:max-content;color:var(--muted);font-size:13px}
+.checks {display:grid;gap:10px;margin-top:10px}
+.checks label {width:fit-content}
+.inputs label {font-weight:550}
+.inputs input {margin-top:6px}
+.faq p,details>p,#session p {margin-top:10px;max-width:72ch}
+.faq p,#session p {color:var(--muted)}
+.paths {margin:18px 0}
+.paths>div {display:grid;grid-template-columns:124px 1fr;gap:12px;padding:8px 0}
+.paths dd {font-family:ui-monospace,Consolas,monospace}
+#diagSum {margin-top:14px}
+#s_keys {overflow:auto;margin-top:10px}
+table {width:100%;border-collapse:collapse;font-size:13px;text-align:left}
+td,th {padding:10px 8px;border-bottom:1px solid var(--line);white-space:nowrap!important}
+th {color:var(--muted);background:var(--soft)}
+.minor {line-height:1.75;align-items:flex-start}
+.minor .icon {margin-top:1px}
+.dataEmpty {text-align:center; padding:clamp(14px,6vw,78px) 0 24px}
+.dataEmpty .icon {width:62px;height:62px; padding:15px; border-radius:18px;margin-bottom:20px}
+.dataEmpty h2 {font-size:22px}
+.dataEmpty p {color:var(--muted);max-width:31em;margin:10px auto 0}
+.dataEmpty:not([hidden])+#dataActions {justify-content:center; margin-bottom:30px}
+#ovAt:empty {display:none}
+#overview:not(:empty) {margin-top:20px}
+.ovcard {border-top:1px solid var(--line)}
+.ovcard button {display:flex;width:100%;text-align:left;padding:14px 4px;gap:14px;justify-content:flex-start;background:transparent;border:0;border-radius:4px}
+.ovcard button .icon {width:38px;height:38px;padding:9px; background:var(--tint);color:var(--accent);border-radius:11px}
+.ovcard[data-tone=mint] .icon {color:var(--ok);background:var(--mint)}
+.ovcard[data-tone=gold] .icon {color:var(--warn);background:var(--sand)}
+.ovcard .title {min-width:9em;font-weight:650}
+.ovcard small {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ovcard.bad small {color:var(--err)}
+.ovcard .caret {width:14px; height:14px; margin-left:auto; flex:none; color:var(--muted);transform:rotate(180deg)}
+.collapsed .caret {transform:none}
+.ovcard pre {margin:0 4px 16px 56px;font:inherit;line-height:1.9}
+.data-surface .msg {margin-top:12px}
+input,textarea {border:1px solid var(--edge); background:var(--paper);width:100%; padding:10px 12px; border-radius:9px;caret-color:var(--accent);font-weight:400}
+input::placeholder,textarea::placeholder {color:var(--muted)}
+textarea {min-height:144px;resize:vertical}
+input[type=checkbox],input[type=radio] {width:17px;height:17px;accent-color:var(--strong);margin:0;cursor:pointer;flex-shrink:0}
+input:disabled {cursor:not-allowed;opacity:.6}
+#savebar {position:sticky;top:0; z-index:3;background:var(--ground); padding:10px 0; gap:6px}
+#savebar>.row {margin-left:auto}
+#cfgMsg:not(:empty) {flex:1 0 100%}
+#cfgForm {margin-top:10px}
+.group-nav {display:flex;flex-wrap:wrap;gap:6px; padding-bottom:16px;border-bottom:1px solid var(--line)}
+.group-nav button {border:none; padding:8px 14px;min-height:38px;color:var(--muted)}
+.group-nav button[aria-pressed=true] {background:var(--tint);color:var(--accent);font-weight:650}
+.group-nav button.changed::after {content:"";width:6px;height:6px;background:var(--accent);border-radius:50%}
+.field {display:grid;grid-template-columns:minmax(0,1.4fr) minmax(130px,1fr);gap:6px 24px; align-items:center;padding:20px 0}
+.field+.field {border-top:1px solid var(--line)}
+.field-head,.field-hint {grid-column:1}
+.field-label {font-size:15px;font-weight:600;line-height:1.6}
+.field-key {display:none}
+.field-hint {line-height:1.75;max-width:70ch}
+.field-hint:empty {display:none}
+.field>:is(.field-input,.row,.check-line,.taglist) {grid-column:2;grid-row:1/span 3}
+.field .row {flex-wrap:nowrap}
+.field .row input {flex:1}
+.field-object,.cookie-mode,.field:has(>.taglist),[data-path^="cookie_"] {display:block}
+.field-object>.field-head {display:none}
+.field-object>.field-hint {margin-top:14px}
+.field-object {padding:0}
+.field-object .field:last-of-type {padding-bottom:0}
+.field-err-text {color:var(--err);font-size:13px;grid-column:1/-1}
+.field-err-text:empty {display:none}
+.field-err>.field-head {color:var(--err)}
+.field-err input,.field-err textarea {border-color:var(--err)}
+.check-line {display:flex;align-items:center;gap:10px;font-size:13px;justify-self:end}
+.check-line input {appearance:none; width:41px; height:24px; border:0; border-radius:14px; background:var(--muted);padding:3px}
+.check-line input::after {content:"";display:block;width:18px; height:18px; border-radius:50%;background:white;transition:transform var(--ease)}
+.check-line input:checked {background:var(--ok)}
+.check-line input:checked::after {transform:translateX(17px)}
+.taglist {display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.tag {display:inline-flex; align-items:center; border-radius:8px; padding-left:10px; background:var(--mint);color:var(--ok)}
+.tag.bad {background:var(--pink);color:var(--err)}
+.tag-x {color:inherit;background:none;padding:0 10px;min-height:32px;border:none;font-size:17px}
+.cookie-mode {border-bottom:1px solid var(--line)}
+#moreFields {margin-top:0}
+#moreFields summary {font-size:14px}
+#moreFields[open] {padding-bottom:0}
+#cfgForm .field:focus-within {scroll-margin-block:150px 106px}
+.cookie-mode .row,.cookie-mode .hint {margin-top:10px; flex-wrap:wrap}
+.cookie-mode label {display:flex;align-items:center;gap:7px;padding:6px 12px;background:var(--soft);border-radius:8px;font-weight:550}
+.cookie-mode label:has(:checked) {background:var(--tint); color:var(--accent)}
+[data-path^="cookie_"] .field-head {display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+[data-path^="cookie_"] .field-input,[data-path^="cookie_"]>.row {margin-top:10px}
+.chip {color:var(--muted);font-size:12px}
+.chip.on {color:var(--ok)}
+.field-disabled {display:none}
+.msg:not(:empty) {font-size:13px; margin-block:10px; border-radius:10px; padding:11px 14px; line-height:1.65; background:var(--soft);color:var(--muted)}
+.msg.ok:not(:empty) {background:var(--mint);color:var(--ok)}
+.msg.err:not(:empty) {background:var(--pink);color:var(--err)}
+.toast {position:fixed;z-index:9;bottom:32px; left:50%; width:max-content;max-width:min(88vw,540px); transform:translate(-50%,12px); border-radius:12px; padding:12px 20px; background:var(--ink);color:var(--paper); opacity:0; pointer-events:none;transition:opacity var(--ease),transform var(--ease)}
+.toast.show {opacity:1;transform:translate(-50%,0)}
+.confirm-dialog {width:min(92vw,420px); max-width:92vw; padding:24px; background:var(--paper);color:var(--ink); border:none; border-radius:16px;box-shadow:0 16px 70px #11182030}
+.confirm-dialog::backdrop {background:rgba(12,23,32,.48)}
+.confirm-dialog p {margin:14px 0 22px;color:var(--muted)}
+.confirm-dialog .row {justify-content:flex-end}
+@media (max-width:1110px){
+  :root {--rail:192px;--g:24px}
+  .rail {padding-inline:10px}
+  .brand {margin-inline:8px;font-size:16px}
+  .brand div {max-width:6em}
+  .choices button {padding:16px; gap:10px}
+  .choices .icon:first-child {width:42px;height:42px;padding:9px}
+  .ledger>div {gap:8px}
+  .intro {max-width:62%}
+}
+@media (max-width:980px){
+  :root {--rail:82px}
+  .brand {margin:0 auto 24px}
+  .brand div,.rail footer #channel {display:none}
+  .rail footer {margin-inline:auto}
+  .tab {flex-direction:column; justify-content:center;gap:4px; font-size:12px; padding:10px 4px}
+  .tab b {display:none}
+  .tab em {position:absolute;right:12px;top:7px}
+}
+@media (max-width:820px){
+  :root {--g:18px}
+  .tools .hint {display:none}
+  .dashboard {grid-template-columns:1fr;gap:16px}
+  .hero {padding:24px;min-height:166px}
+  .intro p {font-size:14px}
+  .intro .row {gap:8px; margin-top:16px}
+  .intro button {font-size:13px;padding:8px 12px}
+  .art {right:-16px}
+  .choices {gap:12px}
+  .choices .icon:last-child {display:none}
+  .choices button {font-size:15px}
+  .steps li:not(:last-child)::after {width:12px}
+}
+@media (max-width:700px){
+  :root {--rail:0px;--pad:18px;--g:16px}
+  main {padding-bottom:calc(92px + env(safe-area-inset-bottom))}
+  .rail {display:contents}
+  #tabs {position:fixed;inset:auto 0 0;display:grid;grid-template-columns:repeat(5,1fr);gap:0;background:var(--paper); border-top:1px solid var(--line); z-index:6;padding:4px 5px calc(4px + env(safe-area-inset-bottom))}
+  .tab {font-size:12px;gap:3px; padding:6px 0}
+  .tab[aria-selected=true],.tab[aria-selected=true]:hover:not(:disabled) {background:transparent}
+  .tab[aria-selected=true] .icon {stroke-width:2.4}
+  .tab em {right:24%}
+  .brand {display:none}
+  .rail footer {position:absolute;right:var(--g);top:0;margin:0;padding:0}
+  .rail footer #channel {display:none}
+  #ver {display:none}
+  header {padding:19px 0 16px;gap:6px}
+  .tools {gap:7px}
+  #btnStatus {min-height:40px; padding:8px; gap:5px}
+  .themes button {min-width:34px; min-height:32px; padding:5px 8px}
+  .surface,#accountSwitchRepair,.hero,.jump {border-radius:14px}
+  [role=tabpanel]>:not([hidden])~:not([hidden]):not(:empty), #dashboard, #homeGuide:not(:empty) {margin-top:14px}
+  .hero {padding:20px;min-height:136px}
+  .intro h2 {font-size:22px}
+  .intro p {font-size:13px}
+  .intro {max-width:66%}
+  .art {width:50%;top:0;right:-30px}
+  .choices,.inputs {grid-template-columns:1fr;gap:10px;margin-top:16px}
+  .choices button {padding:14px}
+  .choices .icon:last-child {display:block}
+  .choices small {margin-top:3px; font-size:12px}
+  .steps {gap:5px; font-size:12px}
+  .steps li {gap:4px}
+  .steps li::before {min-width:20px;line-height:20px}
+  .steps li:not(:last-child)::after {margin-left:0;width:8px}
+  .steps li+li::before {margin-left:0}
+  .checksLine {gap:8px 16px}
+  h2 {font-size:17px}
+  #management summary {display:grid;grid-template-columns:20px 1fr 14px;gap:4px 10px}
+  #management summary span {grid-column:2}
+  #management summary::after {grid-column:3;grid-row:1}
+  .paths>div {grid-template-columns:1fr;gap:3px}
+  .field {display:flex;align-items:stretch;flex-direction:column;gap:8px;padding:16px 0}
+  .field-object {padding:0}
+  .field-disabled {display:none}
+  .check-line {align-self:flex-start}
+  #savebar>.row {gap:6px;width:100%;justify-content:flex-end}
+  #savebar button {font-size:13px;padding:8px 10px}
+  #savebar .msg {margin:0;max-height:16vh; overflow:auto}
+  .group-nav {gap:5px}
+  .group-nav button {font-size:13px;padding:6px 9px}
+  .ovcard button {display:grid;grid-template-columns:36px minmax(0,1fr) 16px;gap:2px 10px}
+  .ovcard .icon,.ovcard .caret {grid-row:1/3}
+  .ovcard .caret {grid-column:3}
+  .ovcard .title {min-width:0}
+  .ovcard pre {margin:0 0 12px}
+  .ovcard small {white-space:normal;overflow-wrap:anywhere}
+  .toast {bottom:calc(82px + env(safe-area-inset-bottom))}
+}
+@media (max-width:575px){
+  .themes button:not([data-theme-choice=auto]) span,.themes .hostName {display:none}
+  .intro {max-width:none;width:100%}
+  .intro h2,.intro p {max-width:62%;text-wrap:pretty}
+  .intro p {line-height:1.65}
+  .hero {display:block;min-height:118px}
+  .art {height:auto;width:235px;max-width:none;right:-12px;top:0;overflow:hidden;
+    mask-image:linear-gradient(to right,transparent 16%,black 39%),linear-gradient(to bottom,black 78%,transparent);
+    mask-composite:intersect}
+  .intro .row {margin-top:22px}
+  .intro button {font-size:13px;padding:8px 10px;gap:4px}
+  .intro button .icon {width:15px;height:15px}
+  .intro .row button {flex-grow:1}
+  .checksLine {font-size:12px}
+  #remoteMethods button {padding-inline:10px;font-size:13px}
+  #dataActions button {font-size:13px;padding-inline:10px}
+  .checksLine button {margin-left:0}
+  .jump {padding:14px;gap:10px}
+  .ledger dt {font-size:13px}
+  #environment .spread span {font-size:12px}
+}
+@media (max-width:435px){
+  #btnStatus span {display:none}
+}
+@media (max-width:390px){
+  :root {--pad:15px;--g:12px}
+  .themes [data-theme-choice=auto] .icon {display:none}
+  .hero {padding:16px}
+  .art {width:192px;right:-8px}
+  .intro h2 {font-size:20px}
+  .intro button {padding:8px 9px}
+  .intro p {font-size:12px}
+  .choices button {padding:12px}
+  #environment .spread {gap:4px}
+  #environment .spread span {display:none}
+  .choices .icon:first-child {width:38px; height:38px}
+  .choices .icon:last-child {display:none}
+  #savebar button {padding:8px}
+  #savebar button .icon {display:none}
+  .row {gap:7px}
+  .confirm-dialog {padding:18px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after {animation:none!important;transition:none!important;scroll-behavior:auto!important}
+}
 </style>
 </head>
 <body>
-<div class="wrap">
+<aside class="rail">
+  <div class="brand">
+    <img src="./logo.png" width="40" height="40" alt="">
+    <div>华为运动健康桥接面板</div>
+  </div>
+  <nav id="tabs" role="tablist" aria-label="控制台导航" aria-orientation="vertical">
+    <button class="tab" role="tab" id="tab-overview" data-tab="overview" aria-selected="true" aria-controls="panel-overview"><i data-i="grid"></i><span><b>运行</b>概览</span></button>
+    <button class="tab" role="tab" id="tab-login" data-tab="login" aria-selected="false" aria-controls="panel-login" tabindex="-1"><i data-i="user"></i><span>账号<b>连接</b></span><em hidden id="loginBadge"></em></button>
+    <button class="tab" role="tab" id="tab-data" data-tab="data" aria-selected="false" aria-controls="panel-data" tabindex="-1"><i data-i="pulse"></i><span><b>健康</b>数据</span></button>
+    <button class="tab" role="tab" id="tab-config" data-tab="config" aria-selected="false" aria-controls="panel-config" tabindex="-1"><i data-i="sliders"></i><span><b>插件</b>设置</span><em hidden id="dirtyBadge"></em></button>
+    <button class="tab" role="tab" id="tab-diag" data-tab="diag" aria-selected="false" aria-controls="panel-diag" tabindex="-1"><i data-i="help"></i><span>帮助<b>与诊断</b></span></button>
+  </nav>
+  <footer><span id="channel">正在连接</span><span id="ver">…</span></footer>
+</aside>
+<main>
   <header>
-    <h1>华为运动健康</h1>
-    <span class="ver" id="ver">v-</span>
-    <button class="act sm theme-btn" id="themeBtn">主题</button>
+    <h1 id="pageTitle" tabindex="-1">运行概览</h1>
+    <div class="row tools">
+      <span class="hint" id="updatedAt"></span>
+      <button id="btnStatus" title="只更新插件状态" aria-label="刷新状态"><i data-i="refresh"></i><span>刷新状态</span></button>
+      <div class="themes" role="group" aria-label="主题外观">
+        <button type="button" data-theme-choice="light" title="浅色主题" aria-label="浅色主题"><i data-i="light"></i><span>浅色</span></button>
+        <button type="button" data-theme-choice="dark" title="深色主题" aria-label="深色主题"><i data-i="dark"></i><span>深色</span></button>
+        <button type="button" data-theme-choice="auto" title="自动跟随 AstrBot 的浅色或深色主题" aria-label="跟随 AstrBot" hidden><i data-i="auto"></i><span>跟随<span class="hostName"> AstrBot</span></span></button>
+      </div>
+    </div>
   </header>
-  <p class="sub">数据来自华为运动健康网页端：cookie 注入、自动 OAuth 登录、accessToken、只读取数。</p>
-
+  <p class="msg" role="status" id="opMsg"></p>
+  <p class="msg" role="alert" id="loginError"></p>
+  <div id="unavailable" class="notice" role="alert" hidden>
+    <strong>暂时无法读取插件状态</strong><p id="statusError"></p>
+    <button data-go="diag">排查连接问题<i data-i="right"></i></button>
+  </div>
   <section class="panel" id="accountSwitchRepair" hidden aria-label="账号切换修复">
     <p role="alert">检测到未完成的账号切换。请修复后再登录或取数。</p>
     <button class="act primary" type="button" id="btnRepairAccountSwitch">修复账号切换</button>
@@ -241,192 +432,253 @@ header{display:flex;align-items:baseline;gap:10px;margin-bottom:4px;position:sti
       <p>请先停用插件。移走旧 Cookie 文件 <code id="accountSwitchCookie"></code>，并在 AstrBot 的插件配置中清空旧 Cookie 字段。然后删除切换标记 <code id="accountSwitchMarker"></code>，重新启用插件并保存正确账号。</p>
     </details>
   </section>
-
-  <nav class="tabs" id="tabs" role="tablist" aria-label="功能分区">
-    <button class="tab" type="button" role="tab" data-tab="overview" aria-selected="true">概览</button>
-    <button class="tab" type="button" role="tab" data-tab="data" aria-selected="false">数据</button>
-    <button class="tab" type="button" role="tab" data-tab="login" aria-selected="false">登录</button>
-    <button class="tab" type="button" role="tab" data-tab="config" aria-selected="false">设置</button>
-    <button class="tab" type="button" role="tab" data-tab="diag" aria-selected="false">诊断</button>
-  </nav>
-
-  <!-- ================= 概览 ================= -->
-  <section class="panel" id="panel-overview" role="tabpanel" aria-label="概览">
-    <div class="grid" id="ovCards">
-      <div class="cell">
-        <div class="k">登录方式</div>
-        <div class="v" id="c_mode"><span class="dot warn"></span>读取中…</div>
-      </div>
-      <div class="cell">
-        <div class="k">ACCESS TOKEN</div>
-        <div class="v" id="c_token">-</div>
-      </div>
-      <div class="cell">
-        <div class="k">COOKIE</div>
-        <div class="v" id="c_cookie">-</div>
-      </div>
-      <div class="cell">
-        <div class="k">缓存条目</div>
-        <div class="v" id="c_cache">-</div>
-      </div>
-      <div class="cell">
-        <div class="k">当前权限</div>
-        <div class="v" id="c_perm">-</div>
-        <div class="note" id="c_perm_note"></div>
+  <section role="tabpanel" id="panel-overview" aria-labelledby="tab-overview">
+    <div class="hero" id="hero">
+      <svg class="art" viewBox="-30 0 470 218" preserveAspectRatio="xMaxYMid slice" fill="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="track" x1="75" y1="201" x2="426" y2="70" gradientUnits="userSpaceOnUse">
+            <stop stop-color="#ff9c4f"/><stop offset="1" stop-color="#ff522c"/>
+          </linearGradient>
+          <linearGradient id="case" x1="-80" y1="5" x2="60" y2="55" gradientUnits="userSpaceOnUse">
+            <stop stop-color="#27373e"/><stop offset=".16" stop-color="#718284"/><stop offset=".38" stop-color="#bac2bb"/><stop offset=".62" stop-color="#2c363a"/><stop offset=".82" stop-color="#617377"/><stop offset="1" stop-color="#26373a"/>
+          </linearGradient>
+          <linearGradient id="glass" x1="-.1" y1="0" x2=".65" y2="1">
+            <stop stop-color="#344c53"/><stop offset=".63" stop-color="#14252b"/><stop offset="1" stop-color="#0a171b"/>
+          </linearGradient>
+          <linearGradient id="band"><stop stop-color="#1b3238"/><stop offset=".19" stop-color="#30474d"/><stop offset=".85" stop-color="#203136"/><stop offset="1" stop-color="#101d21"/></linearGradient>
+          <path id="bend" d="M50 284Q105 170 231 159C352 148 390 90 433-44"/>
+        </defs>
+        <circle cx="408" cy="235" r="220" fill="#ffc06e" opacity=".23"/>
+        <path d="M126 257C155 150 343 181 389 101L480-46V300Z" fill="#ffbb67"/>
+        <use href="#bend" stroke="url(#track)" stroke-width="166"/>
+        <g stroke="#fff8ea" stroke-width="1.6" opacity=".9">
+          <use href="#bend"/>
+          <path d="M14 278Q78 145 224 132C324 123 367 81 406-50M-17 272Q47 122 217 105C303 96 342 60 377-52M86 288Q126 200 238 186C369 171 411 112 462-41M116 291Q143 228 244 213C394 190 442 112 490-23"/>
+        </g>
+        <g stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+          <path d="m100 176 11-2-3 11m5-19 11-1-3 10m6-17 11-1-3 10M385 143l9-1-1 9m1-17 9-1-1 9m2-18 9-1-1 9"/>
+        </g>
+        <g transform="translate(260,109) rotate(19)">
+          <g fill="url(#band)" stroke="#102027" stroke-width="2"><rect x="-36" y="-135" width="72" height="270" rx="20"/></g>
+          <g stroke="#0e1e21" stroke-width="2" opacity=".46"><path d="M-29-127V127M29-127V127"/><path stroke-dasharray="2 5" stroke-width="45" d="M0-121V121"/></g>
+          <rect x="-4" y="79" width="8" height="13" rx="4" fill="#0c1c23"/>
+          <rect x="64" y="-24" width="10" height="18" rx="4" fill="url(#case)"/>
+          <path d="M45-42 37-74Q36-76 29-76H-29Q-36-76-37-74L-45-42V42L-37 74Q-36 76-29 76H29Q36 76 37 74L45 42Z" fill="url(#case)"/>
+          <circle cy="2" r="70" fill="#061b20"/><circle r="70" fill="url(#case)"/><circle r="66" fill="url(#glass)" stroke="#0c171a" stroke-width="1.5"/>
+          <circle r="61" stroke="#809096" stroke-width="2.8" pathLength="120" stroke-dasharray=".38 1.62"/>
+          <g stroke-width="8.5" stroke-linecap="round" transform="rotate(-90)">
+            <circle r="51" stroke="#542e2a"/><circle r="51" stroke="#ff6536" stroke-dasharray="272 340"/>
+            <circle r="39" stroke="#3b442b"/><circle r="39" stroke="#e0ed66" stroke-dasharray="168 248"/>
+            <circle r="27" stroke="#133f3e"/><circle r="27" stroke="#4de1c1" stroke-dasharray="121 172"/>
+          </g>
+          <path d="M-11-3Q-11-12-4-10Q-1-9 0-7Q5-13 9-9Q16-2 0 10Q-11 1-11-3Z" fill="#fff7ef"/>
+        </g>
+      </svg>
+      <div class="intro">
+        <h2 id="headline">正在读取账号状态</h2>
+        <p id="homeLead">正在连接 AstrBot 插件…</p>
+        <div class="row" id="homeActions" hidden>
+          <button id="homeLogin" class="primary" data-go="login">管理账号<i data-i="arrow"></i></button>
+          <button id="btnOverviewQuick"><i data-i="pulse"></i>读取健康数据</button>
+        </div>
       </div>
     </div>
-
-    <div class="card">
+    <div id="homeGuide"></div>
+    <div id="dashboard" class="dashboard" hidden>
+      <section class="surface">
+        <div class="spread"><h2>运行状态</h2><button class="link" data-go="diag" data-target="diagnostics">查看诊断<i data-i="right"></i></button></div>
+        <dl class="ledger">
+          <div><dt><i data-i="key"></i>访问令牌</dt><dd id="c_token"></dd></div>
+          <div><dt><i data-i="cookie"></i>Cookie</dt><dd id="c_cookie"></dd></div>
+          <div><dt><i data-i="browser"></i>浏览器</dt><dd id="s_browser"></dd></div>
+          <div><dt><i data-i="database"></i>本地缓存</dt><dd id="c_cache"></dd></div>
+          <div><dt><i data-i="lock"></i>加密存储</dt><dd><button class="link" id="storageBrief" data-go="login"></button></dd></div>
+        </dl>
+        <div class="spread foot"><span class="hint" id="cacheRule"></span><button class="sm" id="btnRefresh"><i data-i="refresh"></i>清缓存并重新认证</button></div>
+      </section>
+      <section class="surface access">
+        <div class="spread"><h2>访问权限</h2><button class="link" data-group="permission">调整权限<i data-i="right"></i></button></div>
+        <dl class="ledger" id="c_perm">
+          <div><dt><i data-i="chat"></i>私聊</dt><dd id="privateAccess"></dd></div>
+          <div><dt><i data-i="users"></i>群聊</dt><dd id="groupAccess"></dd></div>
+          <div><dt><i data-i="shield"></i>调用者</dt><dd id="memberAccess"></dd></div>
+        </dl>
+        <p class="hint" id="c_perm_note"></p>
+        <div class="privacy"><i data-i="info"></i><p>对话中的健康数据可能传给你配置的模型服务和聊天平台。</p></div>
+      </section>
+    </div>
+    <button class="jump" id="homeHelp" data-go="diag" data-target="chatHelp"><i data-i="book"></i><span>使用指南<small>如何在对话里查询睡眠、心率和运动记录</small></span><i data-i="right"></i></button>
+  </section>
+  <section role="tabpanel" id="panel-login" hidden aria-labelledby="tab-login">
+    <div id="loginGuide">
+      <section id="environment" class="surface">
+        <div class="spread"><h2 id="envTitle">AstrBot 运行在哪里？</h2><span class="hint" id="envStep">第 1 步，共 3 步</span></div>
+        <p class="hint" id="envCopy"></p>
+        <div class="choices">
+          <button data-env="local"><i data-i="desktop"></i><span>本机电脑<small>在桌面浏览器里扫码或手动登录</small></span><i data-i="right"></i></button>
+          <button data-env="server"><i data-i="server"></i><span>服务器或容器<small>导入 Cookie 或在后台登录</small></span><i data-i="right"></i></button>
+        </div>
+      </section>
+    </div>
+    <section id="connection" class="surface" hidden>
+      <div class="spread">
+        <ol class="steps" aria-label="连接进度">
+          <li>选择环境</li><li>登录账号</li><li>检查连接</li>
+        </ol>
+        <button class="link" id="switchEnv"><i data-i="swap"></i>切换环境</button>
+      </div>
+      <div id="setup">
+        <h2 id="setupTitle"></h2>
+        <p id="setupText" class="hint"></p>
+        <div id="remoteMethods" class="row" hidden>
+          <button class="primary" data-group="cookie"><i data-i="cookie"></i>导入 Cookie</button>
+          <button id="goPassword"><i data-i="key"></i>使用账号密码</button>
+        </div>
+        <div id="startOptions">
+          <p id="loginModeHint" role="status">正在检查凭据…</p>
+          <div class="row"><button class="primary" id="btnLoginStart" disabled>打开浏览器登录</button>
+            <button class="link" id="localImport" data-group="cookie">已有 Cookie？直接导入</button></div>
+          <details id="preferences">
+            <summary>登录选项</summary>
+            <div class="checks">
+              <label><input type="checkbox" id="loginAutoTrust" checked>自动信任此浏览器</label>
+              <label id="autoChoice"><input type="checkbox" id="loginUseAuto" disabled aria-describedby="loginModeHint">使用已保存的账号密码在后台登录</label>
+              <label id="visibleChoice"><input type="checkbox" id="loginVisibleFallback" disabled>自动登录失败时打开可见窗口</label>
+            </div>
+          </details>
+        </div>
+      </div>
+      <div id="session" hidden>
+        <div class="row"><h2 id="loginState" aria-live="polite"></h2><span id="loginDeadline"></span></div>
+        <p id="loginHint"></p>
+        <div class="row" id="smsStep" hidden>
+          <input id="loginSmsCode" aria-label="手机验证码" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="4 至 8 位数字" disabled>
+          <button class="primary" id="btnLoginSms" disabled>提交验证码</button>
+        </div>
+        <div class="row" id="trustStep" hidden>
+          <button class="primary" data-login-trust="true" disabled>信任此浏览器</button>
+          <button data-login-trust="false" disabled>不信任</button>
+          <button data-login-trust="later" disabled>稍后再说</button>
+        </div>
+        <div class="row">
+          <button class="primary" id="finishLogin" hidden>查看运行概览<i data-i="arrow"></i></button>
+          <button class="danger" id="btnLoginCancel" disabled>取消登录</button>
+        </div>
+      </div>
+      <p id="loginMsg" role="status" class="msg"></p>
+      <div class="spread foot"><span class="hint" id="loginQuota"></span><button class="link" id="btnLoginStatus"><i data-i="refresh"></i>刷新登录状态</button></div>
+    </section>
+    <section class="surface" id="management">
+      <div class="spread"><h2>登录与存储</h2><span id="c_mode" class="hint"></span></div>
+      <details id="credentials">
+        <summary><i data-i="key"></i>账号密码<span class="hint" id="credentialState">读取中…</span></summary>
+        <p id="credentialProtection"></p>
+        <p class="hint">保存会清除旧 Cookie、令牌和健康缓存。仅在你信任的设备上保存，密码不会回填。</p>
+        <div class="inputs">
+          <label>华为账号<input id="credentialAccount" autocomplete="off" placeholder="手机号或邮箱"></label>
+          <label>密码<input id="credentialPassword" type="password" autocomplete="new-password" placeholder="请输入密码"></label>
+        </div>
+        <div class="row">
+          <button class="primary" id="btnCredentialSave">加密保存</button>
+          <button id="btnCredentialStatus">检查存储</button>
+          <button class="danger" id="btnCredentialClear">清除凭据</button>
+        </div>
+        <p class="msg" role="status" id="credentialMsg"></p>
+      </details>
+      <details id="cookies">
+        <summary><i data-i="cookie"></i>Cookie 管理<span class="hint" id="cookieProtection"></span></summary>
+        <p class="hint">下表只展示名称、作用范围和到期时间。导入新 Cookie 会替换原有登录信息。</p>
+        <div id="s_keys"></div>
+        <div class="row">
+          <button id="btnGotoImport">导入 Cookie<i data-i="right"></i></button>
+          <button class="danger" id="btnClear">清除 Cookie</button>
+        </div>
+        <p class="msg" role="status" id="ckMsg"></p>
+      </details>
+    </section>
+  </section>
+  <section role="tabpanel" id="panel-data" aria-labelledby="tab-data" hidden>
+    <section class="surface data-surface">
+      <div class="dataEmpty" id="dataEmpty">
+        <i data-i="pulse"></i>
+        <h2>按需读取健康数据</h2>
+        <p>点击读取后，插件会查询心率、睡眠和运动记录等 9 项数据。首次认证可能需要约 30 秒。</p>
+      </div>
+      <div class="spread" id="dataActions">
+        <span id="ovAt" class="hint"></span>
+        <div class="row">
+          <button id="btnOvToggle" disabled hidden>全部展开</button>
+          <button id="hideData" hidden><i data-i="hide"></i>清空显示</button>
+          <button id="btnOverview" class="primary" disabled>读取健康数据</button>
+        </div>
+      </div>
+      <p class="msg" role="status" id="ovMsg"></p>
+      <button id="dataLogin" class="link" data-go="login" hidden>前往账号连接<i data-i="right"></i></button>
+      <div id="overview"></div>
+    </section>
+    <p class="minor"><i data-i="lock"></i>清空显示仅移除当前页面的结果。插件缓存由设置中的有效期控制。</p>
+  </section>
+  <section role="tabpanel" id="panel-config" aria-labelledby="tab-config" hidden>
+    <div id="savebar" class="spread">
+      <span class="hint" id="cfgDirty" role="status"></span>
       <div class="row">
-        <button class="act primary" type="button" id="btnRefresh">清缓存并重新认证</button>
-        <button class="act" type="button" id="btnOverviewQuick">拉取全部数据</button>
-        <button class="act sm" type="button" id="btnStatus">刷新状态</button>
+        <button id="btnCfgReload"><i data-i="refresh"></i>重新读取</button>
+        <button id="btnCfgReset" disabled>放弃修改</button>
+        <button class="primary" id="btnCfgSave" disabled>保存设置</button>
       </div>
-      <div class="msg info" id="opMsg"></div>
+      <p class="msg" role="status" id="cfgMsg"></p>
+      <button id="finishImport" hidden data-go="overview" class="link">回到概览检查连接<i data-i="right"></i></button>
     </div>
-
-    <h2>通道与明细</h2>
-    <div class="card">
-      <div class="grid">
-        <div class="kv"><span class="k">数据目录</span><span class="v mono" id="s_dir">-</span></div>
-        <div class="kv"><span class="k">COOKIE 文件</span><span class="v mono" id="s_cookie_file">-</span></div>
-        <div class="kv"><span class="k">浏览器</span><span class="v" id="s_browser">-</span></div>
-        <div class="kv"><span class="k">浏览器路径</span><span class="v mono" id="s_browser_path">-</span></div>
-      </div>
-      <div class="sep"></div>
-      <p class="hint" style="margin:0">
-        首次导入后插件会起一个无头浏览器完成 OAuth 授权（约 30 秒），之后按需取数走纯 HTTP。
-        cookie 过期时重新导出一次即可。<b>别删 <code>browser_profile</code> 目录</b> —— 里面是「信任设备」的浏览器指纹。
-      </p>
-    </div>
+    <div id="cfgForm" class="surface"></div>
+    <p id="cfgState" class="minor">尚未加载</p>
   </section>
-
-  <!-- ================= 数据 ================= -->
-  <section class="panel" id="panel-data" role="tabpanel" aria-label="数据" hidden>
-    <div class="card">
-      <div class="ovbar">
-        <button class="act primary" type="button" id="btnOverview">拉取全部数据</button>
-        <button class="act sm" type="button" id="btnOvToggle" disabled>全部展开</button>
-        <span class="hint" id="ovAt" style="margin:0"></span>
-      </div>
-      <div class="msg" id="ovMsg" role="status"></div>
-      <div id="overview" class="ovgrid">
-        <p class="hint" style="margin:0">点「拉取全部数据」，把已接入的各类数据一次拉齐。默认只展开前三项，点标题可逐张折叠。</p>
-      </div>
-    </div>
+  <section role="tabpanel" id="panel-diag" aria-labelledby="tab-diag" hidden>
+    <section class="surface faq">
+      <h2>使用指南</h2>
+      <details open>
+        <summary>连接后，怎么确认能查询数据？</summary>
+        <p>先看运行概览。令牌有效表示本地认证仍在有效期内。要确认华为能返回数据，请打开健康数据，点击「读取健康数据」。某一项为空时，可先在手机端同步，并检查对应日期是否有记录。</p>
+        <div class="row"><button data-go="data">打开健康数据</button><button data-go="login">连接账号</button></div>
+      </details>
+      <details id="chatHelp">
+        <summary>怎样在 AstrBot 对话里使用？</summary>
+        <p>先用管理员账号私聊机器人，试着问「我昨晚睡了多久？」或「最近一次运动是什么时候？」。请确认当前模型已启用工具调用。默认只允许管理员私聊，聊天内容可能传给配置的模型和消息平台。</p>
+        <button data-group="permission">检查访问权限</button>
+      </details>
+      <details id="browserHelp">
+        <summary>找不到浏览器，或者扫码窗口没出现？</summary>
+        <p>窗口只在 AstrBot 所在的电脑上打开。在该设备或容器内安装 Chrome、Edge 或 Chromium，必要时指定可执行文件路径。没有桌面的服务器请选择「服务器或容器」，保持无头模式开启。</p>
+        <button data-group="browser">打开浏览器设置</button>
+      </details>
+      <details id="keyHelp">
+        <summary>加密存储未就绪，或凭据无法解锁？</summary>
+        <p>Windows 使用运行 AstrBot 的用户凭据加密。Linux 可使用 systemd 凭据或外部密钥文件。容器需把密钥文件只读挂载，用 HUAWEI_HEALTH_MASTER_KEY_FILE 指向容器内路径。macOS 可用系统钥匙串。</p>
+        <p>第一次安装请按 README「跨平台加密存储」初始化密钥。配置完成后重启 AstrBot，点击「刷新状态」检查。</p>
+        <p>迁移或恢复时必须使用原密钥。不要把密钥粘贴到聊天、插件设置或本页面。</p>
+        <button data-go="login">检查登录与存储</button>
+      </details>
+    </section>
+    <section class="surface">
+      <div class="spread" id="diagnostics"><h2>连接诊断</h2><button id="btnReconnect"><i data-i="refresh"></i>重新连接</button></div>
+      <p id="diagSum" class="hint"></p>
+      <p id="versionInfo"></p>
+      <dl class="paths">
+        <div><dt>浏览器路径</dt><dd id="s_browser_path"></dd></div>
+        <div><dt>插件数据目录</dt><dd id="s_dir"></dd></div>
+        <div><dt>Cookie 文件</dt><dd id="s_cookie_file"></dd></div>
+      </dl>
+      <button class="link" id="btnDiag" aria-controls="diagBox" aria-expanded="false">展开详情</button>
+      <div id="diagBox" style="display:none"><pre id="diagText"></pre><h3>本页操作记录</h3><pre id="diagLog"></pre></div>
+    </section>
   </section>
-
-  <!-- ================= 登录 ================= -->
-  <section class="panel" id="panel-login" role="tabpanel" aria-label="登录" hidden>
-    <h2 style="margin-top:0">账号密码（可选）</h2>
-    <div class="card">
-      <div class="hint" style="margin-top:0">
-        仅在你主动保存后启用账号密码模式。Windows 使用系统加密，其他平台需先按 README 配置主密钥；页面不会回填密码。
-        登录区可选择无头自动登录；遇到验证码仍由 WebUI 提交，自动失败时可选择打开可见窗口兜底。
-      </div>
-      <p class="hint" id="credentialProtection">正在读取加密存储状态。主密钥由部署环境提供，请勿填入插件配置。</p>
-      <div class="credential-fields">
-        <label class="credential-field">华为账号<input id="credentialAccount" autocomplete="username"></label>
-        <label class="credential-field">密码<input id="credentialPassword" type="password" autocomplete="new-password"></label>
-      </div>
-      <div class="row">
-        <button class="act primary" type="button" id="btnCredentialSave">保存并加密</button>
-        <button class="act danger" type="button" id="btnCredentialClear">清除凭据</button>
-        <button class="act sm" type="button" id="btnCredentialStatus">刷新状态</button>
-        <span class="hint" id="credentialState" style="margin:0">未读取</span>
-      </div>
-      <div class="msg" id="credentialMsg"></div>
+  <div id="prereqs" hidden>
+    <div id="checkIssues" role="status"></div>
+    <div class="checksLine">
+      <span id="browserCheck"></span><span id="storageCheck"></span>
+      <button class="link" data-go="diag" data-target="browserHelp">环境要求<i data-i="right"></i></button>
     </div>
-
-    <h2>Cookie（登录态 · 明细）</h2>
-    <div class="card">
-      <div class="hint" style="margin-top:0">
-        Cookie 导入已统一到「设置」页（整段 JSON 或六项分项值，二选一）。这里只显示当前登录态、
-        存储保护方式和关键明细；需要换上一份新 cookie 时请到设置页导入，清除登录态用下面的按钮。
-      </div>
-      <div class="row" style="margin-top:10px">
-        <button class="act primary" type="button" id="btnGotoImport">去设置页导入 cookie →</button>
-        <button class="act danger" type="button" id="btnClear">清除 cookie</button>
-      </div>
-      <div class="msg" id="ckMsg"></div>
-      <p class="hint" id="cookieProtection">正在读取 Cookie 存储保护方式…</p>
-      <div class="sep"></div>
-      <div class="kv"><span class="k">关键 COOKIE 明细</span></div>
-      <div id="s_keys"><p class="hint" style="margin:0">尚未读取。</p></div>
-    </div>
-
-    <h2>手动登录</h2>
-    <div class="card">
-      <div class="hint" style="margin-top:0">
-        手动登录会在运行 AstrBot 的设备上打开浏览器。保存可用的账号密码后，也可以选择<b>无头自动登录</b>。
-        遇到手机验证码时，可以把 4~8 位验证码填到这里提交。账号密码和验证码不会写入状态或日志。
-      </div>
-      <div class="row" style="margin-top:10px">
-        <button class="act primary" type="button" id="btnLoginStart">打开浏览器开始登录</button>
-        <button class="act danger" type="button" id="btnLoginCancel" disabled>取消登录</button>
-        <button class="act sm" type="button" id="btnLoginStatus">刷新登录状态</button>
-        <label class="hint" style="margin:0"><input type="checkbox" id="loginAutoTrust" checked> 自动信任此浏览器</label>
-        <label class="hint" style="margin:0"><input type="checkbox" id="loginUseAuto" disabled aria-describedby="loginModeHint"> 无头自动登录</label>
-        <label class="hint" style="margin:0"><input type="checkbox" id="loginVisibleFallback"> 自动失败时打开可见窗口</label>
-      </div>
-      <p class="hint" id="loginModeHint" role="status">正在检查本机凭据…</p>
-      <div class="login-state">
-        <span class="left" id="loginState">未开始</span>
-        <span class="deadline" id="loginDeadline"></span>
-        <span class="hint" id="loginQuota" style="margin:0"></span>
-      </div>
-      <div class="msg info" id="loginMsg"></div>
-      <div class="row" style="margin-top:10px">
-        <input id="loginSmsCode" inputmode="numeric" autocomplete="one-time-code" maxlength="8"
-               placeholder="验证码（4~8 位）" style="width:170px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace">
-        <button class="act" type="button" id="btnLoginSms" disabled>提交验证码</button>
-      </div>
-      <div class="row" style="margin-top:8px">
-        <button class="act sm" type="button" data-login-trust="true" disabled>信任此浏览器</button>
-        <button class="act sm" type="button" data-login-trust="false" disabled>不信任</button>
-        <button class="act sm" type="button" data-login-trust="later" disabled>稍后再说</button>
-      </div>
-      <p class="hint" id="loginHint" style="margin-bottom:0">登录会话只允许同时存在一个。</p>
-    </div>
-  </section>
-
-  <!-- ================= 设置 ================= -->
-  <section class="panel" id="panel-config" role="tabpanel" aria-label="设置" hidden>
-      <div class="savebar" id="savebar">
-        <button class="act primary" type="button" id="btnCfgSave" disabled>保存修改</button>
-        <button class="act" type="button" id="btnCfgReload">重新读取</button>
-        <button class="act sm" type="button" id="btnCfgReset">放弃修改</button>
-        <span class="bar-dirty" id="cfgDirty"></span>
-        <span class="bar-note">校验通过后写盘并即时生效：21 项设置全部热应用，不需要重启 AstrBot</span>
-      </div>
-    <div class="card">
-      <div class="hint" id="cfgState" style="margin-top:8px">未读取</div>
-      <p class="hint" style="margin-bottom:0">
-        Cookie 字段是本次安全导入入口：请同时重新填写 CASTGC 与 sid，其他 Cookie 也需随这份完整登录态一起提交，或使用包含二者的完整 JSON。
-        留空表示不修改；只改其他设置不会导入 Cookie。导入成功后，七项 Cookie 配置值会清空，登录态只保存在加密文件中；清除登录态请使用「登录」页的「清除 cookie」。
-      </p>
-      <div class="msg" id="cfgMsg" role="status"></div>
-    </div>
-    <div id="cfgForm">
-      <p class="hint">正在等待配置读取…</p>
-    </div>
-  </section>
-
-  <!-- ================= 诊断 ================= -->
-  <section class="panel" id="panel-diag" role="tabpanel" aria-label="诊断" hidden>
-    <div class="diag">
-      <span id="diagSum"><span class="dot warn"></span>连接方式检测中…</span>
-      <button class="act sm" type="button" id="btnReconnect" style="margin-left:auto">重连</button>
-      <button class="act sm" type="button" id="btnDiag">展开详情</button>
-    </div>
-    <div id="diagBox" style="display:none">
-      <pre id="diagText">-</pre>
-      <h2>最近日志尾</h2>
-      <pre id="diagLog">（暂无）</pre>
-    </div>
-  </section>
-</div>
-
+  </div>
+</main>
 <div id="toast" role="status" aria-live="polite"></div>
 <dialog class="confirm-dialog" id="confirmDialog" aria-labelledby="confirmTitle" aria-describedby="confirmText">
   <form method="dialog">
@@ -648,12 +900,15 @@ async function apiPost(path, body){
   // 即使网络中断，服务器也可能已经更换账号。发送请求前就让旧页面和在途结果失效。
   changingAccount = true;
   accountChange++;
+  justConnected = false;
+  $("finishImport").hidden = true;
   resetOverview();
   try{
     return await callApi(path, "POST", body);
   }finally{
     changingAccount = false;
     syncOverviewButtons();
+    syncLoginMode();
     if(path !== "config"){
       if(!DIRTY.size){
         CFG.loaded = false;
@@ -671,16 +926,18 @@ async function selectMode(force){
   bridge = window.AstrBotPluginPage || window.AstrBotPluginView || null;
 
   if(!DIAG.inIframe){ mode = "direct"; DIAG.mode = mode; return "独立窗口，走直连"; }
-  if(!bridge){ mode = "unavailable"; DIAG.mode = mode; return "页面桥接未加载，请点击重连或重新打开插件页面"; }
+  if(!bridge){ watchHostTheme(null); mode = "unavailable"; DIAG.mode = mode; return "页面桥接未加载，请点击重连或重新打开插件页面"; }
   try{
-    await Promise.race([
+    const context = await Promise.race([
       bridge.ready(),
       new Promise((_, rej) => setTimeout(() => rej(new Error("bridge.ready() 超时")), 4000)),
     ]);
+    watchHostTheme(bridge, context);
     mode = "bridge";
     DIAG.mode = mode;
     return "iframe + bridge，走桥接";
   }catch(e){
+    watchHostTheme(null);
     record(null, e);
     mode = "unavailable";
     DIAG.mode = mode;
@@ -731,45 +988,343 @@ function renderDiag(summary){
   if(logBox) logBox.textContent = LOG.length ? LOG.join("\n") : "（暂无）";
 }
 
+// 路径均为本页静态资源，服务端数据只作为文本展示。
+const ICONS = {
+  grid:"M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
+  user:"M16.5 7.5a4.5 4.5 0 1 1-9 0 4.5 4.5 0 1 1 9 0ZM4 21c0-4 3-6 8-6s8 2 8 6",
+  pulse:"M2 12h5l3-9 4 18 3-9h5",
+  sliders:"M4 7h4m5 0h7M4 17h9m5 0h2M13 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM18 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z",
+  help:"M22 12A10 10 0 1 1 2 12a10 10 0 1 1 20 0ZM9 9c0-4 6-4 6 0 0 2-3 2-3 5m0 3v.1",
+  refresh:"M21 4v6h-6M3 20v-6h6M4 9a8.5 8.5 0 0 1 15-3l2 4M3 14l2 4a8.5 8.5 0 0 0 15-3",
+  auto:"M22 12A10 10 0 1 1 2 12a10 10 0 1 1 20 0ZM12 2v20m3-18v16m3-13v10",
+  dark:"M21 14A9.5 9.5 0 0 1 10 3a9.5 9.5 0 1 0 11 11Z",
+  light:"M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0ZM12 1v2m0 18v2M1 12h2m18 0h2M4 4l1.5 1.5m13 13L20 20M4 20l1.5-1.5m13-13L20 4",
+  arrow:"M4 12h16m-7-7 7 7-7 7", right:"m9 5 7 7-7 7",swap:"M4 8h15l-4-4M20 16H5l4 4",
+  key:"M15 14a6 6 0 1 0-5-5L3 16v5h4v-3h3l4-4zM16 8h.1",
+  cookie:"M21.5 12A9.5 9.5 0 1 1 12 2.5c-.5 3 1 5 4 5 0 3 2 4.5 5.5 4.5ZM8 9h.3M7 14h.3M13 16h.3M12 12h.3",
+  browser:"M4 4h16q2 0 2 2v12q0 2-2 2H4q-2 0-2-2V6q0-2 2-2ZM2 9h20M6 6.5h.1m3 0h.1",
+  database:"M20 6a8 3 0 1 1-16 0 8 3 0 1 1 16 0ZM4 6v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0",
+  lock:"M6 10h12a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2ZM7 10V7a5 5 0 0 1 10 0v3m-5 4v3",
+  chat:"M4 17a9.5 8.7 0 1 1 5 3l-6 1ZM8 10h8m-8 4h5",
+  users:"M14 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM2 20c0-3.5 3-5.5 8-5.5s7 2 7 5.5M17 4.5a4 4 0 0 1 0 7.5m1 3c2 .5 4 2 4 5",
+  shield:"M12 2 3.5 5v6q0 7 8.5 11 8.5-4 8.5-11V5ZM8.5 12l2.3 2.3L16 9",
+  info:"M22 12A10 10 0 1 1 2 12a10 10 0 1 1 20 0ZM12 11v6m0-10v.1",
+  book:"M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1Zm0 0v14",
+  desktop:"M4 4h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V6q0-2 2-2ZM8 21h8m-4-3v3M3 14h18",
+  server:"M5 3h14q2 0 2 2v3q0 2-2 2H5q-2 0-2-2V5q0-2 2-2ZM5 14h14q2 0 2 2v3q0 2-2 2H5q-2 0-2-2v-3q0-2 2-2ZM7 6.5h.2M7 17.5h.2m7-11h3m-3 11h3",
+  hide:"M2 2l20 20M9 5q8-2 13 7l-3 4M5 7l-3 5q6 9 14 6M10 10a3 3 0 0 0 4 4",
+  heart:"M12 21C-9 6 7-1 12 6c5-7 21 0 0 15Z",
+  weight:"M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2ZM7 8q5-3 10 0l-2 5H9ZM12 13l1-3",
+  bars:"M5 20v-6m7 6V5m7 15V9"
+};
+function icon(name){
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  const path = document.createElementNS(ns, "path");
+  svg.setAttribute("class", "icon");
+  svg.setAttribute("aria-hidden","true");
+  svg.setAttribute("viewBox","0 0 24 24");
+  path.setAttribute("d", ICONS[name] || ICONS.pulse);
+  svg.append(path);
+  return svg;
+}
+
 /* ---------- 主题 ---------- */
-const THEME_NAMES = { auto:"自动", light:"浅色", dark:"深色" };
-function applyTheme(t){
-  if(t === "auto") document.documentElement.removeAttribute("data-theme");
-  else document.documentElement.setAttribute("data-theme", t);
-  try{ localStorage.setItem("hw_health_theme", t); }catch(e){}
-  const btn = $("themeBtn");
-  if(btn) btn.textContent = "主题：" + (THEME_NAMES[t] || "自动");
+const palette = window.matchMedia("(prefers-color-scheme: dark)");
+const initialTheme = document.documentElement.dataset.theme;
+const themeButtons = $all("[data-theme-choice]");
+let themeChoice = "auto";
+let hostTheme = null;
+let themeBridge = null;
+let stopThemeWatch;
+
+function applyTheme(){
+  const fallback = ["light","dark"].includes(initialTheme) ? initialTheme : palette.matches ? "dark" : "light";
+  const effective = themeChoice === "auto" ? hostTheme ?? fallback : themeChoice;
+  const selected = themeChoice === "auto" && !hostTheme ? effective : themeChoice;
+  document.documentElement.dataset.consoleTheme = effective;
+  for(const btn of themeButtons){
+    const choice = btn.dataset.themeChoice;
+    btn.hidden = choice === "auto" && !hostTheme;
+    btn.setAttribute("aria-pressed", String(choice === selected));
+  }
 }
+
+function watchHostTheme(sdk, context){
+  if(sdk === themeBridge) return;
+  // 外观订阅是可选能力，失败时仍可使用页面的其他功能。
+  try{ stopThemeWatch?.(); }catch(e){}
+  stopThemeWatch = null;
+  themeBridge = null;
+  hostTheme = null;
+  if(typeof sdk?.onContext === "function"){
+    const sync = ctx => {
+      if(themeBridge !== sdk || typeof ctx?.isDark !== "boolean") return;
+      const next = ctx.isDark ? "dark" : "light";
+      if(next === hostTheme) return;
+      hostTheme = next;
+      applyTheme();
+    };
+    try{
+      themeBridge = sdk;
+      sync(context);
+      stopThemeWatch = sdk.onContext(sync);
+    }catch(e){
+      themeBridge = null;
+      hostTheme = null;
+    }
+  }
+  applyTheme();
+}
+
 function initTheme(){
-  let t = "auto";
-  try{ t = localStorage.getItem("hw_health_theme") || "auto"; }catch(e){}
-  if(!["auto", "light", "dark"].includes(t)) t = "auto";
-  applyTheme(t);
-  $("themeBtn").onclick = () => {
-    t = t === "auto" ? "light" : t === "light" ? "dark" : "auto";
-    applyTheme(t);
-  };
+  try{
+    const saved = localStorage.getItem("hw_health_theme");
+    if(saved === "light" || saved === "dark") themeChoice = saved;
+  }catch(e){}
+  for(const btn of themeButtons){
+    btn.onclick = () => {
+      themeChoice = btn.dataset.themeChoice;
+      try{ localStorage.setItem("hw_health_theme", themeChoice); }catch(e){}
+      applyTheme();
+    };
+  }
+  palette.addEventListener("change", applyTheme);
+  applyTheme();
 }
 
-/* ---------- Tab 切换 ---------- */
-const TAB_NAMES = ["overview", "data", "login", "config", "diag"];
+/* ---------- 页面与接入流程 ---------- */
+const TITLES = {overview:"运行概览", login:"账号连接", data:"健康数据", config:"插件设置", diag:"帮助与诊断"};
 let activeTab = "overview";
+const mobile = window.matchMedia("(max-width:700px)");
+let environment = "";
+let latestStatus = null;
+let credentials = null;
+let checkingStorage = true;
+let justConnected = false;
+let statusAvailable = false;
+let statusRequest = 0;
+let statusTime = 0;
+let trustTouched = false;
+let refreshBusy = false;
 
-function switchTab(name){
-  if(TAB_NAMES.indexOf(name) < 0) name = "overview";
+function switchTab(name, fromNav = false){
+  if(!Object.hasOwn(TITLES, name)) return;
   activeTab = name;
+  if($("opMsg").classList.contains("ok")) setMsg($("opMsg"),"");
+  $("pageTitle").textContent = TITLES[name];
   $all(".tab").forEach(btn => {
-    btn.setAttribute("aria-selected", btn.getAttribute("data-tab") === name ? "true" : "false");
-  });
-  TAB_NAMES.forEach(t => {
-    const panel = $("panel-" + t);
-    if(panel) panel.hidden = (t !== name);
+    const selected = btn.dataset.tab === name;
+    btn.setAttribute("aria-selected", String(selected));
+    btn.tabIndex = selected ? 0 : -1;
+    $("panel-" + btn.dataset.tab).hidden = !selected;
   });
   if(name === "config") ensureConfig();
   if(name === "diag") renderDiag();
+  syncGuide();
+  window.scrollTo(0,0);
+  if(!fromNav) $("pageTitle").focus({preventScroll:true});
 }
 
-/* ---------- 状态渲染 ---------- */
+function bindNavigation(){
+  $all("[data-i]").forEach(node => node.replaceWith(icon(node.dataset.i)));
+  $all("[data-go]").forEach(btn => btn.onclick = () => {
+    switchTab(btn.dataset.go);
+    if(!btn.dataset.target) return;
+    const target = $(btn.dataset.target);
+    if(!target) return;
+    if(target.tagName === "DETAILS") target.open = true;
+    target.querySelector("summary,button")?.focus({preventScroll:true});
+    target.scrollIntoView({block:"center"});
+  });
+  $all("[data-group]").forEach(btn => btn.onclick = () => gotoSettings(btn.dataset.group));
+  const tabs = $all(".tab");
+  const orientation = () => $("tabs").setAttribute("aria-orientation",mobile.matches ? "horizontal" : "vertical");
+  orientation();
+  mobile.addEventListener("change",orientation);
+  tabs.forEach((btn,index) => {
+    btn.onclick = () => switchTab(btn.dataset.tab,true);
+    btn.onkeydown = event => {
+      const last = tabs.length - 1;
+      const keys = {Home:0,End:last, [mobile.matches?"ArrowLeft":"ArrowUp"]:index-1,
+                    [mobile.matches?"ArrowRight":"ArrowDown"]:index+1};
+      if(!Object.hasOwn(keys,event.key)) return;
+      event.preventDefault();
+      const next = tabs[(keys[event.key]+tabs.length)%tabs.length];
+      next.focus({preventScroll:true});
+      switchTab(next.dataset.tab,true);
+    };
+  });
+  $all("[data-env]").forEach(btn => btn.onclick = () => {
+    environment = btn.dataset.env;
+    setMsg($("loginError"),"");
+    justConnected = false;
+    loginAutoTouched = true;
+    $("loginUseAuto").checked = environment === "server" && passwordReady;
+    $("loginVisibleFallback").checked = false;
+    setMsg($("loginMsg"),"");
+    switchTab("login");
+  });
+  $("switchEnv").onclick = () => {
+    environment = "";
+    justConnected = false;
+    $("credentials").open = false;
+    $("credentialAccount").value = $("credentialPassword").value = "";
+    setMsg($("loginMsg"),"");
+    switchTab("login");
+  };
+  $("goPassword").onclick = () => {
+    $("credentials").open = true;
+    $("credentialAccount").focus();
+    $("credentials").scrollIntoView({block:"center"});
+  };
+  $("finishLogin").onclick = () => {
+    justConnected = false;
+    environment = "";
+    switchTab("overview");
+    refreshState();
+  };
+  $("loginAutoTrust").onchange = () => {trustTouched = true;};
+  $("loginSmsCode").onkeydown = event => {
+    if(event.key === "Enter" && !event.isComposing && !$("btnLoginSms").disabled) doLoginSms();
+  };
+  $("hideData").onclick = () => resetOverview("已清空本页显示。");
+  window.addEventListener("pageshow", event => { if(event.persisted) {resetOverview();refreshState();} });
+}
+
+function flags(){
+  const state = latestStatus || {};
+  const tk = state.token || {}, ck = state.cookie || {}, br = state.browser || {};
+  const tokenValid = !!(tk.cached && Number(tk.left) > (Date.now()-statusTime)/1000 && !tk.error);
+  const pending = !!(state.account_switch || {}).pending;
+  const locked = !!(ck.error || tk.error || ["locked","error"].includes(tk.state)
+    || ["locked","unavailable","error"].includes((ck.storage || {}).mode)
+    || (credentials && ["locked","corrupt"].includes(credentials.state)));
+  const saved = passwordReady || !!(ck.exists && ck.count > 0);
+  const noKey = !!(credentials && (credentials.available === false || (credentials.storage||{}).available === false));
+  const empty = !saved && !tokenValid && !pending && !locked && !loginActive;
+  return {tokenValid,empty,locked,pending,noKey,noBrowser:br.found === false};
+}
+
+function drawStatus(node,text,kind){
+  $(node).replaceChildren(dot(kind),textNode(text));
+}
+function summaryState(){
+  const f = flags(), d = latestStatus;
+  if(!statusAvailable) return ["暂时无法读取状态","请刷新状态，或前往帮助与诊断重新连接。"];
+  if(f.pending) return ["账号切换未完成","请先修复账号切换，再登录或读取数据。"];
+  if(loginActive) return [$("loginState").textContent,"登录正在进行，请在账号连接页继续。"];
+  if(f.locked) return ["登录信息读取失败","请检查加密存储和文件状态，优先恢复原主密钥。"];
+  if(f.empty) return ["连接华为账号","连接后，可在对话中查询睡眠和运动记录。"];
+  // 已保存的账号与浏览器内实际登录的账号可能不同，掩码仅在凭据管理里展示。
+  const method = d.login_mode === "password" ? "账号密码模式" : "Cookie 模式";
+  if(f.tokenValid) return ["账号已连接",method + " · 令牌有效"];
+  if(f.noBrowser) return ["需要配置浏览器","登录信息已保存，认证需要在 AstrBot 所在设备安装浏览器。"];
+  if(f.noKey) return ["请检查加密存储","新登录信息无法保存，请先配置主密钥。"];
+  if((d.token||{}).cached) return ["令牌已过期","下次查询时将尝试重新认证。"];
+  return ["登录信息已保存",method + " · 首次读取数据时将验证连接"];
+}
+
+function renderChecks(){
+  const f = flags(), d = latestStatus || {}, br = d.browser || {};
+  const list = $("checkIssues");
+  list.replaceChildren();
+  const issue = (text,label,go) => {
+    const line = el("div"), btn = el("button","link",label);
+    btn.onclick = go;
+    line.append(el("span","",text),btn);
+    list.append(line);
+  };
+  const keyHelp = () => {
+    switchTab("diag");
+    $("keyHelp").open = true;
+    $("keyHelp").scrollIntoView({block:"center"});
+  };
+  if(f.noBrowser) issue("运行 AstrBot 的设备缺少浏览器，登录和续期需要 Chrome、Edge 或 Chromium。","设置浏览器",()=>gotoSettings("browser"));
+  else if(br.configured && br.configured_ok === false)
+    issue("指定的浏览器路径不存在，已改用自动检测到的浏览器。","检查路径",()=>gotoSettings("browser"));
+  if(environment === "server" && (d.config || {}).headless === false)
+    issue("当前关闭了无头模式。没有桌面的服务器请开启后再认证。","打开浏览器设置",()=>gotoSettings("browser"));
+  if(f.noKey || f.locked) issue(f.locked ? "已有凭据或令牌无法读取，请先检查文件与原密钥。" : "加密存储未就绪，新登录信息无法保存。","查看恢复方法",keyHelp);
+  else if((d.cookie?.storage || {}).mode === "plaintext")
+    issue("当前 Cookie 仍是旧版明文。存储就绪后，请重新导入。","导入 Cookie",gotoCookieImport);
+  if(!credentials && !checkingStorage) issue("暂时未能确认凭据状态。","重新检查",()=>loadCredentialsStatus(false));
+  drawStatus("browserCheck",f.noBrowser ? "未找到浏览器" : br.found ? "已检测到浏览器" : "浏览器待检测",br.found?"ok":"warn");
+  drawStatus("storageCheck",f.noKey ? "需配置加密存储" : !credentials ? "存储待检查" : f.locked ? "登录信息异常" : "加密存储已就绪",
+    f.noKey || f.locked || !credentials ? "warn" : "ok");
+  $("storageBrief").textContent = f.noKey ? "未就绪" : f.locked ? "请检查" : (d.cookie?.storage || {}).mode === "plaintext" ? "Cookie 为旧版明文"
+    : !credentials ? "待检查" : ({"dpapi":"Windows DPAPI","aes-256-gcm":"AES-256-GCM"})[credentials.storage?.method] || "已就绪";
+  const guided = (!environment || activeTab === "overview") && !loginActive && !justConnected;
+  const target = guided && (activeTab === "login" || f.empty) ? $("environment")
+    : activeTab === "login" ? $("connection") : $("panel-overview");
+  const block = $("prereqs");
+  block.hidden = !statusAvailable || f.pending || loginActive || (target === $("panel-overview") && !list.childElementCount);
+  block.querySelector(".checksLine").hidden = target !== $("environment");
+  if(block.parentNode !== target){
+    if(target === $("connection")) $("setup").before(block);
+    else if(target === $("panel-overview")) $("dashboard").before(block);
+    else target.append(block);
+  }
+}
+function syncGuide(){
+  const f = flags();
+  const first = statusAvailable && f.empty && !justConnected;
+  const home = activeTab === "overview" && first;
+  const existing = statusAvailable && !f.empty && !f.locked && !f.pending && !loginActive;
+  $("envTitle").textContent = existing ? "需要重新登录？" : "AstrBot 运行在哪里？";
+  $("envStep").hidden = existing;
+  $("envCopy").textContent = existing
+    ? "已有登录信息。管理凭据和 Cookie 请看下方「登录与存储」，需要重新登录时再选择环境。"
+    : "请选择安装 AstrBot 的设备。扫码窗口会在那台设备上打开。";
+  const target = home ? $("homeGuide") : $("loginGuide");
+  if($("environment").parentNode !== target) target.append($("environment"));
+  $("environment").hidden = !!(loginActive || justConnected || (!home && environment) || f.pending);
+  $("connection").hidden = f.pending || !(environment || loginActive || justConnected);
+  $("management").hidden = f.pending || loginActive;
+  $("dashboard").hidden = !statusAvailable || first || f.pending;
+  $("homeActions").hidden = !statusAvailable || first || f.pending;
+  $("loginBadge").hidden = !loginActive;
+  if(latestStatus || !$("unavailable").hidden){
+    const [title,lead] = summaryState();
+    $("headline").textContent = title;
+    $("homeLead").textContent = lead;
+  }
+  $("homeLogin").replaceChildren(textNode(loginActive ? "继续登录" : f.locked ? "检查账号" : "管理账号"),icon("arrow"));
+  $("btnOverviewQuick").hidden = loginActive || f.locked;
+  $("switchEnv").hidden = loginActive;
+  $("setup").hidden = loginActive || justConnected;
+  $("session").hidden = !(loginActive || justConnected);
+  $("finishLogin").hidden = !justConnected;
+  $("btnLoginCancel").hidden = !loginActive;
+  $all(".steps li").forEach((s,i) => {
+    if(i === (justConnected?2:1)) s.setAttribute("aria-current","step");
+    else s.removeAttribute("aria-current");
+  });
+  renderChecks();
+  syncLoginMode();
+  syncOverviewButtons();
+}
+
+async function refreshState(){
+  const button = $("btnStatus");
+  button.disabled = true;
+  button.setAttribute("aria-busy","true");
+  try{ await Promise.all([loadStatus(false), loadLoginStatus(true), loadCredentialsStatus(true)]); }
+  finally{ button.disabled = false; button.removeAttribute("aria-busy"); }
+}
+
+function refreshTokenTime(){
+  if(!statusAvailable || !latestStatus) return;
+  const tk = latestStatus.token || {};
+  const left = Math.max(0, Math.ceil((tk.left || 0)-(Date.now()-statusTime)/1000));
+  if(tk.error || ["error","locked"].includes(tk.state)) drawStatus("c_token","读取失败 · " + (tk.error || "请检查存储"),"err");
+  else if(tk.cached && left) drawStatus("c_token","有效 · 剩余 " + (left < 60 ? left + " 秒" : Math.floor(left/60) + " 分钟"),"ok");
+  else drawStatus("c_token",tk.cached ? "已过期" : "未缓存","warn");
+  const [title,lead] = summaryState();
+  $("headline").textContent = title;
+  $("homeLead").textContent = lead;
+}
+
 function renderAccountSwitch(accountSwitch){
   $("accountSwitchRepair").hidden = accountSwitch.pending !== true;
   $("accountSwitchCookie").textContent = accountSwitch.cookie_path || "";
@@ -777,67 +1332,34 @@ function renderAccountSwitch(accountSwitch){
 }
 
 function renderStatus(d){
-  d = d || {};
+  latestStatus = d;
+  statusAvailable = true;
+  statusTime = Date.now();
+  $("unavailable").hidden = true;
+  $("updatedAt").textContent = "更新于 " + new Date().toLocaleTimeString("zh-CN",{hour12:false});
+  $("channel").replaceChildren(dot("ok"),textNode(DIAG.mode === "bridge" ? "桥接正常" : "直连正常"));
   renderAccountSwitch(d.account_switch || {});
-  const ck = d.cookie || {};
-  $("cookieProtection").textContent = (ck.storage || {}).message || "Cookie 存储状态暂时不可用";
-  const tk = d.token || {};
-  const br = d.browser || {};
-  const perm = d.permission || {};
-
-  $("ver").textContent = d.version || "v-";
-
-  const modeCell = $("c_mode");
-  modeCell.replaceChildren();
-  modeCell.appendChild(dot(d.login_mode === "password" ? "ok" : "warn"));
-  modeCell.appendChild(textNode(d.login_mode === "password" ? "账号密码模式" : "Cookie 模式"));
-
-  const tokCell = $("c_token");
-  tokCell.replaceChildren();
-  if(tk.error || tk.state === "locked" || tk.state === "error"){
-    tokCell.appendChild(dot("err"));
-    tokCell.appendChild(textNode("读取失败 · " + (tk.error || "token 缓存暂时不可读取，请检查存储状态")));
-  }else if(tk.cached && tk.left > 0){
-    tokCell.appendChild(dot("ok"));
-    tokCell.appendChild(textNode("有效，剩 " + tk.left + " 秒"));
-  }else if(tk.cached){
-    tokCell.appendChild(dot("warn"));
-    tokCell.appendChild(textNode("已过期（下次查询自动续）"));
-  }else{
-    tokCell.appendChild(dot("warn"));
-    tokCell.appendChild(textNode("未缓存"));
+  const ck = d.cookie || {}, br = d.browser || {}, perm = d.permission || {};
+  $("cookieProtection").textContent = ck.error || ck.storage?.message || "尚未获取存储状态";
+  $("ver").textContent = d.version || "未知版本";
+  $("versionInfo").textContent = "华为运动健康 · " + $("ver").textContent;
+  $("c_mode").textContent = d.login_mode === "password" ? "账号密码模式" : "Cookie 模式";
+  refreshTokenTime();
+  if(ck.error) drawStatus("c_cookie","读取失败","err");
+  else if(!ck.exists) drawStatus("c_cookie","未保存","");
+  else drawStatus("c_cookie",(ck.count || 0) + " 条" + (ck.mtime && ck.mtime !== "-" ? " · " + ck.mtime : ""),ck.count?"ok":"warn");
+  $("c_cache").textContent = d.cache?.count != null ? d.cache.count + " 条" : "暂无信息";
+  const ttl = d.config?.data_ttl;
+  $("cacheRule").textContent = ttl == null ? "" : ttl === 0 ? "数据缓存已关闭" : "数据缓存 " + (ttl % 60 ? ttl + " 秒" : ttl/60 + " 分钟");
+  for(const [id,value] of [["privateAccess",perm.allow_private],["groupAccess",perm.allow_group]]){
+    drawStatus(id,value == null ? "未读取" : value ? "允许" : "关闭",value ? "ok" : "");
   }
-
-  const ckCell = $("c_cookie");
-  ckCell.replaceChildren();
-  if(ck.error){
-    ckCell.appendChild(dot("err"));
-    ckCell.appendChild(textNode("读取失败"));
-  }else if(!ck.exists){
-    ckCell.appendChild(dot("err"));
-    ckCell.appendChild(textNode("没有，需要导入"));
-  }else{
-    ckCell.appendChild(dot("ok"));
-    ckCell.appendChild(textNode((ck.count || 0) + " 条 · " + (ck.mtime || "-")));
-  }
-
-  $("c_cache").textContent = (d.cache && d.cache.count != null) ? d.cache.count + " 条" : "-";
-
-  const permCell = $("c_perm");
-  permCell.replaceChildren();
-  permCell.appendChild(dot(perm.allow_private || perm.allow_group ? "ok" : "err"));
-  permCell.appendChild(textNode([
-    perm.allow_private ? "私聊允许" : "私聊禁止",
-    perm.allow_group ? "群聊允许" : "群聊禁止",
-    perm.admin_only ? "仅管理员" : "非管理员可用",
-  ].join(" · ")));
-  const extra = Number(perm.extra_umo_count || 0);
-  const bad = Array.isArray(perm.invalid_umos) ? perm.invalid_umos : [];
-  const noteBits = [];
-  if(extra) noteBits.push("额外白名单 " + extra + " 条");
-  if(bad.length) noteBits.push("不合法 UMO " + bad.length + " 条");
-  $("c_perm_note").textContent = noteBits.join(" · ");
-
+  $("memberAccess").textContent = perm.admin_only == null ? "未读取" : perm.admin_only ? "仅管理员" : "含非管理员";
+  const warnings = [];
+  if(perm.extra_umo_count) warnings.push("额外放行 " + perm.extra_umo_count + " 个会话");
+  if(perm.invalid_umos?.length) warnings.push(perm.invalid_umos.length + " 条白名单格式无效");
+  $("c_perm_note").textContent = warnings.join(" · ");
+  syncGuide();
   $("s_dir").textContent = d.data_dir || "-";
   $("s_cookie_file").textContent = d.cookie_file || "-";
 
@@ -894,103 +1416,128 @@ async function loadStatus(silent){
   try{
     const d = unwrap(await apiGet("status"));
     if(change !== accountChange || request !== statusRequest || changingAccount) return;
-    if(overviewRevision && d && d.data_revision && overviewRevision !== d.data_revision) resetOverview();
-    renderStatus(d || {});
-    if(!silent) setMsg($("opMsg"), "状态已刷新", "ok");
+    if(!d || !d.version) throw new Error("没有收到有效的插件状态。");
+    if(d.account_switch?.pending || (overviewRevision && d.data_revision && overviewRevision !== d.data_revision)) resetOverview();
+    renderStatus(d);
+    if(!silent){
+      setMsg($("opMsg"),"状态已刷新","ok");
+      window.setTimeout(() => {
+        if(request === statusRequest && $("opMsg").textContent === "状态已刷新") setMsg($("opMsg"),"");
+      },2400);
+    }
   }catch(e){
-    if(!silent) setMsg($("opMsg"), "状态读取失败：" + e.message, "err");
+    if(change !== accountChange || request !== statusRequest) return;
+    statusAvailable = false;
+    $("unavailable").hidden = false;
+    $("statusError").textContent = diagnosticError(e);
+    $("channel").replaceChildren(dot("err"),textNode("连接异常"));
+    $("updatedAt").textContent = "";
+    resetOverview("");
+    syncGuide();
+    if(!silent) setMsg($("opMsg"), "");
   }
   renderDiag();
 }
 
-/* ---------- 数据概览 ---------- */
-let statusRequest = 0;
+/* ---------- 健康数据只在用户主动发起时请求 ---------- */
 let overviewRequest = 0;
 let overviewRevision = "";
 let loadingOverview = false;
 function syncOverviewButtons(){
-  const busy = changingAccount || loginActive || loadingOverview;
+  const f = flags();
+  const unavailable = !statusAvailable || f.pending || f.empty || loginActive;
+  const busy = changingAccount || loadingOverview || unavailable;
+  const hasData = !!$("overview").childElementCount;
   $("btnOverview").disabled = busy;
+  $("btnOverview").textContent = loadingOverview ? "正在读取…" : hasData ? "重新读取" : "读取健康数据";
   $("btnOverviewQuick").disabled = busy;
+  $("dataLogin").hidden = !unavailable && !f.locked && !$("ovMsg").classList.contains("err");
+  $("btnRefresh").disabled = refreshBusy || changingAccount || loginActive || f.pending;
+  $("overview").setAttribute("aria-busy",String(loadingOverview));
+  $("dataEmpty").hidden = loadingOverview || hasData;
+  $("btnOvToggle").hidden = !hasData;
+  $("hideData").hidden = !hasData && !loadingOverview;
+  $("btnOvToggle").disabled = !hasData;
+  if(unavailable && !changingAccount && statusAvailable && !hasData){
+    setMsg($("ovMsg"),loginActive ? "请先完成正在进行的登录。" : f.pending ? "请先修复账号切换。" : "请先连接华为账号。","info");
+    $("ovMsg").dataset.prompt = "connect";
+  }else if($("ovMsg").dataset.prompt){
+    delete $("ovMsg").dataset.prompt;
+    setMsg($("ovMsg"),"");
+  }
 }
-function resetOverview(){
+function resetOverview(message = "账号或查询设置已变化，请重新读取。"){
   overviewRequest++;
   overviewRevision = "";
   loadingOverview = false;
   $("overview").replaceChildren();
   $("ovAt").textContent = "";
-  setMsg($("ovMsg"), "账号或查询设置已变化，请重新拉取数据。", "info");
-  syncOvToggle();
+  setMsg($("ovMsg"),message,"info");
   syncOverviewButtons();
 }
-
-function collapseCard(card, collapsed){
-  card.classList.toggle("collapsed", collapsed);
+function collapseCard(card,collapsed){
+  card.classList.toggle("collapsed",collapsed);
+  card.querySelector("button").setAttribute("aria-expanded",String(!collapsed));
+  card.querySelector("pre").hidden = collapsed;
+  card.querySelector("small").hidden = !collapsed;
 }
-
 function syncOvToggle(){
-  const cards = $all("#overview .ovcard");
-  const btn = $("btnOvToggle");
-  if(!btn) return;
-  btn.disabled = !cards.length;
-  const anyOpen = cards.some(c => !c.classList.contains("collapsed"));
-  btn.textContent = anyOpen ? "全部收起" : "全部展开";
+  const anyOpen = document.querySelector("#overview .ovcard:not(.collapsed)");
+  $("btnOvToggle").textContent = anyOpen ? "全部收起" : "全部展开";
 }
-
 function renderOverview(d){
   const box = $("overview");
   box.replaceChildren();
-  const items = (d && d.items) || [];
-  if(!items.length){
-    box.appendChild(el("p", "hint", "没有拿到任何数据项。"));
-    $("ovAt").textContent = "";
-    return;
-  }
-  items.forEach((it, idx) => {
-    const card = el("div", "ovcard" + (it.ok ? "" : " bad"));
-    const head = document.createElement("h3");
-    head.appendChild(dot(it.ok ? "ok" : "err"));
-    // 标题当前来自服务端常量，但仍用 textContent，避免未来接入动态数据后形成注入面。
-    head.appendChild(el("span", "", it.title || it.key || ""));
-    head.appendChild(chevron());
-    const pre = el("pre", "", it.text || "-");
-    // 默认只展开前 3 项，其余折叠，避免一屏被 9 张卡片淹没。
-    if(idx >= 3) collapseCard(card, true);
-    head.addEventListener("click", () => {
-      collapseCard(card, !card.classList.contains("collapsed"));
+  const items = Array.isArray(d.items) ? d.items : [];
+  const styles = {heart:["heart"],sleep:["dark","mint"],hrv:["pulse","mint"],stress:["light","gold"],
+    weight:["weight","mint"],zones:["bars"],perf:["bars","mint"],pb:["light","gold"],acts:["pulse"]};
+  items.forEach((it,idx) => {
+    const card = el("div","ovcard" + (it.ok ? "" : " bad"));
+    const head = el("button");
+    const [name,tone] = styles[it.key] || ["pulse"];
+    card.dataset.tone = tone || "";
+    const text = String(it.text || (it.ok ? "暂无记录" : "读取失败"));
+    const pre = el("pre","",text);
+    pre.id = "metric-" + idx;
+    head.setAttribute("aria-controls",pre.id);
+    head.append(icon(name),el("span","title",it.title || it.key || "健康数据"),
+      el("small","",it.ok ? text.split("\n")[0] : "读取失败，展开查看原因"),chevron());
+    head.onclick = () => {
+      collapseCard(card,!card.classList.contains("collapsed"));
       syncOvToggle();
-    });
-    card.appendChild(head);
-    card.appendChild(pre);
-    box.appendChild(card);
+    };
+    card.append(head,pre);
+    collapseCard(card,true);
+    box.append(card);
   });
-  $("ovAt").textContent = d.at ? "取数时间 " + d.at : "";
+  $("ovAt").textContent = d.at && items.length ? "读取于 " + d.at : "";
+  const failed = items.filter(item => !item.ok).length;
+  const msg = !items.length ? "本次没有返回数据项。" : failed ? "共 " + items.length + " 项，" + failed + " 项读取失败。展开对应项目查看原因。" : "";
+  setMsg($("ovMsg"),msg,failed?"err":"info");
   syncOvToggle();
 }
 
 async function doOverview(){
-  if(changingAccount || loginActive || loadingOverview) return;
+  if(changingAccount || loginActive || loadingOverview || $("btnOverview").disabled) return;
   const request = ++overviewRequest;
   loadingOverview = true;
   overviewRevision = "";
-  syncOverviewButtons();
+  $("overview").replaceChildren();
   $("ovAt").textContent = "";
+  setMsg($("ovMsg"),"正在查询健康数据，首次认证可能需要约 30 秒。","info");
   switchTab("data");
-  setMsg($("ovMsg"), "正在从华为云端拉取全部数据…（首次可能需要 30 秒走一次自动认证）", "info");
-  $("overview").replaceChildren(el("p", "hint", "取数中…"));
-  syncOvToggle();
   try{
     const d = unwrap(await apiGet("overview")) || {};
     if(request !== overviewRequest) return;
     overviewRevision = d.data_revision || "";
     renderOverview(d);
-    setMsg($("ovMsg"), "取数完成", "ok");
-    pushLog("ok", "数据概览已拉取");
+    pushLog("ok","已读取健康数据");
     loadStatus(true);
+    loadLoginStatus(true);
   }catch(e){
     if(request !== overviewRequest) return;
-    $("overview").replaceChildren(el("p", "hint", "取数失败。"));
-    setMsg($("ovMsg"), "取数失败：" + e.message, "err");
+    setMsg($("ovMsg"),"读取失败：" + e.message,"err");
+    loadLoginStatus(true);
   }finally{
     if(request === overviewRequest){
       loadingOverview = false;
@@ -1003,14 +1550,14 @@ async function doOverview(){
 async function doRefresh(){
   // §5.2：清缓存属于危险操作，必须二次确认。
   if(!await askBeforeChange("清空缓存并重新认证？", "将清除本地令牌和健康数据缓存，随后重新登录。首次认证可能需要约 30 秒。", "重新认证", false)) return;
-  const b = $("btnRefresh"); b.disabled = true;
+  const b = $("btnRefresh"); refreshBusy = true; b.disabled = true;
   setMsg($("opMsg"), "正在清缓存并重新认证…", "info");
   try{
     unwrap(await apiPost("refresh", {}));
-    setMsg($("opMsg"), "缓存已清空，token 已重新获取", "ok");
+    setMsg($("opMsg"), "缓存已清空，已重新获取访问令牌", "ok");
     loadStatus(true);
   }catch(e){ setMsg($("opMsg"), "失败：" + e.message, "err"); }
-  finally{ b.disabled = false; renderDiag(); }
+  finally{ refreshBusy = false; syncOverviewButtons(); loadLoginStatus(true); renderDiag(); }
 }
 
 async function doRepairAccountSwitch(){
@@ -1037,15 +1584,37 @@ let preferAuto = true;
 let loginRequest = 0;
 let credentialsRequest = 0;
 
+let startingLogin = false;
+let savingCredentials = false;
 function syncLoginMode(){
   const auto = $("loginUseAuto");
-  auto.disabled = !passwordReady || loginActive;
-  if(!passwordReady) auto.checked = false;
+  const remote = environment === "server";
+  auto.disabled = !passwordReady || loginActive || remote;
+  if(remote) auto.checked = passwordReady;
+  else if(!passwordReady) auto.checked = false;
   else if(!loginAutoTouched) auto.checked = preferAuto;
-  $("loginVisibleFallback").disabled = !auto.checked || loginActive;
-  $("loginModeHint").textContent = passwordReady
-    ? (auto.checked ? "将使用已保存的凭据在后台登录。" : "将在运行 AstrBot 的设备上打开浏览器，由你手动登录。")
-    : "当前没有可用的账号密码。可以手动登录，也可以继续使用已导入的 Cookie。";
+  const f = flags();
+  $("loginVisibleFallback").disabled = !auto.checked || loginActive || remote;
+  $("visibleChoice").hidden = remote || !auto.checked;
+  $("autoChoice").hidden = remote || !passwordReady;
+  $("loginAutoTrust").disabled = loginActive;
+  $("remoteMethods").hidden = !remote;
+  $("localImport").hidden = remote;
+  $("goPassword").hidden = passwordReady;
+  $("remoteMethods").querySelector("button").classList.toggle("primary",!passwordReady);
+  $("startOptions").hidden = remote && !passwordReady;
+  $("setupTitle").textContent = remote ? "在服务器上连接" : "在本机登录";
+  $("setupText").textContent = remote
+    ? "没有桌面也可以连接。可从自己的电脑导入 Cookie，或加密保存账号密码后在服务器后台登录。"
+    : "请在运行 AstrBot 的电脑旁操作，准备好已登录华为账号的手机。";
+  $("loginModeHint").textContent = auto.checked
+    ? "将使用加密保存的账号密码。若需短信验证，请留在本页完成。"
+    : "手动登录会在这台电脑打开浏览器。请扫码或在华为页面完成验证，再回到这里。";
+  $("btnLoginStart").textContent = auto.checked ? "开始后台登录" : "打开浏览器登录";
+  $("btnLoginStart").disabled = startingLogin || loginActive || changingAccount || !statusAvailable || f.pending
+    || f.noBrowser || f.noKey || (remote && !passwordReady);
+  $("btnCredentialSave").disabled = savingCredentials || !credentials || f.noKey || loginActive || changingAccount;
+  $("switchEnv").disabled = startingLogin || savingCredentials;
 }
 
 function renderLoginStatus(d){
@@ -1056,10 +1625,17 @@ function renderLoginStatus(d){
     SUBMITTING:"正在等待华为页面处理", NEED_SMS:"等待验证码", NEED_TRUST:"等待信任选择",
     FINALIZING:"正在保存会话", DONE:"登录成功", FAILED:"登录失败或已取消",
   };
-  $("loginState").textContent = labels[state] || state;
+  if(state === "FAILED" && (loginActive || startingLogin)){
+    setMsg($("loginMsg"),d.message || "登录未完成。请检查登录环境后重试。","err");
+  }
+  if(state === "DONE" && (loginActive || startingLogin)) justConnected = true;
+  if(state !== "DONE") justConnected = false;
+  if(state === "FAILED" && loginActive && !environment) setMsg($("loginError"),d.message || "登录未完成，请选择运行环境重试。","err");
+  const label = labels[state] || state;
+  if($("loginState").textContent !== label) $("loginState").textContent = label;
   const left = Number(d.deadline_left || 0);
   $("loginDeadline").textContent = left > 0 ? "剩余 " + left + " 秒" : "";
-  $("loginHint").textContent = d.message || "登录会话只允许同时存在一个。";
+  $("loginHint").textContent = d.message || (justConnected ? "已完成登录，请回到运行概览检查认证状态。" : "请按华为登录页面的提示继续。");
   const active = !["IDLE", "DONE", "FAILED"].includes(state);
   if(active !== loginActive){
     loginActive = active;
@@ -1072,16 +1648,22 @@ function renderLoginStatus(d){
       }
     }
   }
-  $("btnLoginStart").disabled = active;
   $("btnLoginCancel").disabled = !active;
   const need = d.need || {};
+  $("smsStep").hidden = !active || !need.sms;
+  $("trustStep").hidden = !active || !need.trust;
+  if(!active || !need.sms) $("loginSmsCode").value = "";
+  if(justConnected) setMsg($("loginMsg"),"");
+  if(need.sms && !/失败|错误|失效/.test(d.message || "")) $("loginHint").textContent = "请输入华为发到手机的验证码。请勿将验证码发到聊天中。";
+  if(need.trust) $("loginHint").textContent = "信任后，这台设备下次登录时可能跳过验证。仅在自己管理的设备上选择信任。";
   $("loginSmsCode").disabled = !need.sms;
   $("btnLoginSms").disabled = !need.sms;
   $all("[data-login-trust]").forEach(btn => { btn.disabled = !need.trust; });
-  if(typeof d.auto_trust === "boolean") $("loginAutoTrust").checked = d.auto_trust;
+  if(!trustTouched && typeof d.auto_trust === "boolean") $("loginAutoTrust").checked = d.auto_trust;
   // 未手动改过时跟随服务端保存的偏好；用户改过就不再覆盖，避免 2 秒轮询把勾选弹回去。
   if(typeof d.prefer_auto === "boolean") preferAuto = d.prefer_auto;
-  syncLoginMode();
+  syncGuide();
+  $("loginQuota").textContent = "";
   if(typeof d.daily_limit === "number"){
     const used = Number(d.daily_used || 0), limit = Number(d.daily_limit || 0);
     $("loginQuota").textContent = limit > 0
@@ -1099,52 +1681,76 @@ function renderLoginStatus(d){
     $("loginQuota").textContent += " ｜ 失败冷却还剩 " + Math.round(Number(d.cooldown_left) / 60) + " 分钟";
   }
   if(active && !loginPollTimer){
-    loginPollTimer = window.setInterval(() => loadLoginStatus(true), 2000);
+    loginPollTimer = window.setInterval(() => { if(!loginChecking && !changingAccount) loadLoginStatus(true); }, 2000);
   }else if(!active && loginPollTimer){
     window.clearInterval(loginPollTimer);
     loginPollTimer = null;
   }
 }
 
+let loginChecking = false;
+let submittingLogin = false;
 async function loadLoginStatus(silent){
+  if(submittingLogin) return;
+  loginChecking = true;
   const change = accountChange;
   const request = ++loginRequest;
   try{
     const d = unwrap(await apiGet("login/status")) || {};
     if(change !== accountChange || request !== loginRequest || changingAccount) return;
+    if($("loginMsg").textContent.startsWith("登录状态读取失败")) setMsg($("loginMsg"),"");
     renderLoginStatus(d);
-    if(!silent && d.state) setMsg($("loginMsg"), "登录状态已刷新", "ok");
+    if(!silent && d.state && d.state !== "FAILED" && !justConnected) setMsg($("loginMsg"), "登录状态已刷新", "ok");
   }catch(e){
-    if(!silent) setMsg($("loginMsg"), "登录状态读取失败：" + e.message, "err");
-  }
+    if(change === accountChange && request === loginRequest && (!silent || loginActive))
+      setMsg($("loginMsg"), "登录状态读取失败：" + e.message, "err");
+  }finally{ if(request === loginRequest) loginChecking = false; }
 }
 
 async function doLoginStart(){
-  const b = $("btnLoginStart"); b.disabled = true;
+  if(startingLogin || $("btnLoginStart").disabled) return;
+  startingLogin = true;
+  $("btnLoginStart").disabled = true;
   const useAuto = passwordReady && $("loginUseAuto").checked;
   setMsg($("loginMsg"), useAuto ? "正在启动无头自动登录…" : "正在启动可见浏览器…", "info");
   try{
     const d = unwrap(await apiPost("login/start", {
       mode:useAuto ? "auto" : "manual",
       auto_trust:$("loginAutoTrust").checked,
-      allow_visible_fallback:$("loginVisibleFallback").checked,
+      allow_visible_fallback:environment !== "server" && useAuto && $("loginVisibleFallback").checked,
       prefer_auto:passwordReady ? useAuto : undefined,
     })) || {};
     renderLoginStatus(d);
-    setMsg($("loginMsg"), useAuto ? "自动登录已启动，等待页面结果" : "浏览器已启动，请按窗口提示完成登录", "ok");
+    if(d.state !== "FAILED") setMsg($("loginMsg"),"");
   }catch(e){
-    b.disabled = false;
     setMsg($("loginMsg"), "登录启动失败：" + e.message, "err");
     loadLoginStatus(true);
-  }finally{ renderDiag(); }
+  }finally{ startingLogin = false; syncLoginMode(); renderDiag(); }
+}
+
+// 提交验证期间暂停轮询，避免之前在途的状态响应重新启用提交按钮。
+async function submitLogin(path,body){
+  submittingLogin = true;
+  loginRequest++;
+  loginChecking = false;
+  $("btnLoginStatus").disabled = true;
+  $("btnLoginCancel").disabled = true;
+  $("btnLoginSms").disabled = true;
+  $all("[data-login-trust]").forEach(btn => { btn.disabled = true; });
+  try{ return unwrap(await apiPost("login/" + path,body)) || {}; }
+  finally{
+    submittingLogin = false;
+    $("btnLoginStatus").disabled = false;
+    $("btnLoginCancel").disabled = !loginActive;
+  }
 }
 
 async function doLoginCancel(){
-  const b = $("btnLoginCancel"); b.disabled = true;
   try{
-    const d = unwrap(await apiPost("login/cancel", {})) || {};
+    const d = await submitLogin("cancel",{});
     renderLoginStatus(d);
-    setMsg($("loginMsg"), "登录已取消", "ok");
+    setMsg($("loginError"),"");
+    if(d.state !== "DONE") setMsg($("loginMsg"), "登录已取消", "ok");
   }catch(e){ setMsg($("loginMsg"), "取消登录失败：" + e.message, "err"); }
   finally{ renderDiag(); }
 }
@@ -1152,9 +1758,8 @@ async function doLoginCancel(){
 async function doLoginSms(){
   const code = $("loginSmsCode").value.replace(/\s+/g, "");
   if(!/^\d{4,8}$/.test(code)){ setMsg($("loginMsg"), "请输入 4~8 位数字验证码", "err"); return; }
-  const b = $("btnLoginSms"); b.disabled = true;
   try{
-    const d = unwrap(await apiPost("login/sms", {code})) || {};
+    const d = await submitLogin("sms",{code});
     renderLoginStatus(d);
     setMsg($("loginMsg"), "验证码已提交，等待华为页面响应", "ok");
   }catch(e){ setMsg($("loginMsg"), "验证码提交失败：" + e.message, "err"); }
@@ -1162,9 +1767,8 @@ async function doLoginSms(){
 }
 
 async function doLoginTrust(choice){
-  $all("[data-login-trust]").forEach(btn => { btn.disabled = true; });
   try{
-    const d = unwrap(await apiPost("login/trust", {trust:choice})) || {};
+    const d = await submitLogin("trust",{trust:choice});
     renderLoginStatus(d);
     setMsg($("loginMsg"), "信任选择已提交", "ok");
   }catch(e){ setMsg($("loginMsg"), "信任选择失败：" + e.message, "err"); }
@@ -1174,7 +1778,8 @@ async function doLoginTrust(choice){
 /* ---------- 账号凭据（只写 + 加密存储状态） ---------- */
 function renderCredentialsStatus(d){
   d = d || {};
-  if(d.cookie_storage) $("cookieProtection").textContent = d.cookie_storage.message || "Cookie 存储状态暂时不可用";
+  credentials = d;
+  if(d.cookie_storage && !latestStatus?.cookie?.error) $("cookieProtection").textContent = d.cookie_storage.message || "Cookie 存储状态暂时不可用";
   const storage = d.storage || {};
   const protection = $("credentialProtection");
   if(storage.available === false || d.available === false){
@@ -1188,7 +1793,7 @@ function renderCredentialsStatus(d){
   const state = d.state || (d.password_set ? "ok" : "absent");
   passwordReady = !!d.password_set && state === "ok" && d.available !== false && storage.available !== false;
   if(!passwordReady) loginAutoTouched = false;
-  syncLoginMode();
+  syncGuide();
   // 不再把「文件损坏 / 被占用」谎报成「未保存」——否则用户会反复保存却永远登不上。
   if(state === "corrupt" || state === "locked" || state === "unavailable"){
     $("credentialState").textContent = modeText + " · " + (d.error || "凭据不可用");
@@ -1209,9 +1814,17 @@ async function loadCredentialsStatus(silent){
   try{
     const d = unwrap(await apiGet("credentials/status")) || {};
     if(change !== accountChange || request !== credentialsRequest || changingAccount) return;
+    checkingStorage = false;
     renderCredentialsStatus(d);
     if(!silent) setMsg($("credentialMsg"), "凭据状态已刷新", "ok");
   }catch(e){
+    if(request !== credentialsRequest || change !== accountChange) return;
+    passwordReady = false;
+    checkingStorage = false;
+    credentials = null;
+    $("credentialState").textContent = "未能获取凭据状态";
+    $("credentialProtection").textContent = "请点击「检查存储」重试。";
+    syncGuide();
     if(!silent) setMsg($("credentialMsg"), "凭据状态读取失败：" + e.message, "err");
   }
   renderDiag();
@@ -1221,17 +1834,27 @@ async function doCredentialSave(){
   const account = $("credentialAccount").value;
   const password = $("credentialPassword").value;
   if(!account.trim() || !password){ setMsg($("credentialMsg"), "请输入账号和密码", "err"); return; }
-  const b = $("btnCredentialSave"); b.disabled = true;
+  savingCredentials = true;
+  $("btnCredentialSave").disabled = true;
   try{
     const d = unwrap(await apiPost("credentials", {mode:"password", account, password})) || {};
+    justConnected = false;
+    loginAutoTouched = false;
     renderCredentialsStatus(d);
-    setMsg($("credentialMsg"), "账号密码已加密保存，旧登录态已清除，下次查询会重新登录", "ok");
+    const saved = "账号密码已加密保存，旧登录态已清除。";
+    setMsg($("credentialMsg"),saved,"ok");
+    setMsg($("loginMsg"),saved + "可点击上方按钮开始登录。","ok");
+    if(activeTab === "login"){
+      if(environment) $("connection").scrollIntoView({block:"start"});
+      else setMsg($("credentialMsg"),saved + "请在上方选择运行环境。","ok");
+    }
     loadStatus(true);
   }catch(e){ setMsg($("credentialMsg"), "凭据保存失败：" + e.message, "err"); }
   finally{
     $("credentialAccount").value = "";
     $("credentialPassword").value = "";
-    b.disabled = false;
+    savingCredentials = false;
+    syncLoginMode();
     loadCredentialsStatus(true);
     renderDiag();
   }
@@ -1242,26 +1865,13 @@ async function doCredentialClear(){
   const b = $("btnCredentialClear"); b.disabled = true;
   try{
     const d = unwrap(await apiPost("credentials", {clear:true})) || {};
+    setMsg($("loginMsg"),"");
+    $("credentialAccount").value = $("credentialPassword").value = "";
     renderCredentialsStatus(d);
     setMsg($("credentialMsg"), "账号密码凭据已清除，已切换到 Cookie 模式并清空缓存", "ok");
     loadStatus(true);
   }catch(e){ setMsg($("credentialMsg"), "凭据清除失败：" + e.message, "err"); }
   finally{ b.disabled = false; loadCredentialsStatus(true); renderDiag(); }
-}
-
-/* ---------- Cookie 清除（导入已统一到设置页） ---------- */
-/* v0.5.2：导入入口只剩设置页，这里只负责把用户送过去。 */
-function gotoCookieImport(){
-  switchTab("config");
-  // 设置页是按 schema 异步渲染的，cookie 区块的 DOM 要过几百毫秒才出现。
-  // 找不到就安静放弃——滚动失败不该影响切 tab 本身。
-  let tries = 0;
-  const tick = () => {
-    const target = document.querySelector('[data-path="cookie_json"]');
-    if(target){ target.scrollIntoView({block:"center", behavior:"smooth"}); return; }
-    if(++tries < 12) setTimeout(tick, 100);
-  };
-  setTimeout(tick, 100);
 }
 
 async function doClear(){
@@ -1287,24 +1897,69 @@ const CFG = { values: {}, schema: {}, meta: {}, revision: "", loaded: false, loa
 const DIRTY = new Map();   // 叶子路径 -> 待提交值
 const CTRL = new Map();    // 叶子路径 -> 控件适配器 {set, get, markErr, clearErr}
 
+let currentGroup = "cache";
 const CFG_GROUPS = [
-  { title: "登录与凭据", parts: [
-      { title: "Cookie 导入入口（整段 JSON）", keys: ["cookie_json"] },
-      { title: "Cookie 分项安全导入（本次须同时填写 CASTGC 与 sid）", keys: [
-          "cookie_CASTGC", "cookie_sid", "cookie_hwid_cas_sid",
-          "cookie_HuaweiID_CAS_ISCASLOGIN", "cookie_CASLOGINSITE", "cookie_LOGINACCSITE"] },
-      { title: "浏览器与登录行为", keys: ["browser_path", "headless", "page_timeout", "login_daily_limit"] },
-  ] },
-  { title: "数据与缓存", parts: [
-      { keys: ["token_ttl", "data_ttl", "timezone", "warmup"] },
-  ] },
-  { title: "权限与可见范围", parts: [
-      { keys: ["permission_settings"] },
-  ] },
-  { title: "高级", parts: [
-      { keys: ["client_id", "api_version"] },
-  ] },
+  {id:"cache",title:"数据与缓存",keys:["data_ttl","token_ttl","timezone","warmup"]},
+  {id:"permission",title:"访问权限",keys:["permission_settings"]},
+  {id:"browser",title:"浏览器与登录",keys:["browser_path","headless","page_timeout","login_daily_limit"]},
+  {id:"cookie",title:"Cookie 导入",keys:["cookie_json","cookie_CASTGC","cookie_sid","cookie_hwid_cas_sid",
+      "cookie_HuaweiID_CAS_ISCASLOGIN","cookie_CASLOGINSITE","cookie_LOGINACCSITE"]},
+  {id:"advanced",title:"高级",keys:["client_id","api_version"]}
 ];
+
+function gotoSettings(id){
+  currentGroup = id;
+  switchTab("config");
+  if(CFG.loaded) showGroup(id);
+}
+function gotoCookieImport(){ gotoSettings("cookie"); }
+
+function showGroup(id){
+  currentGroup = id;
+  $all("[data-section]").forEach(panel => {panel.hidden = panel.dataset.section !== id;});
+  $all("[data-section-link]").forEach(btn => btn.setAttribute("aria-pressed",String(btn.dataset.sectionLink === id)));
+}
+
+function renderConfig(){
+  const form = $("cfgForm");
+  form.replaceChildren();
+  CTRL.clear();
+  const schema = CFG.schema || {};
+  const rest = new Set(Object.keys(schema));
+  if(!rest.size){
+    form.append(el("p","hint","未获得配置项，请点击「重新读取」重试。"));
+    $("cfgState").textContent = "没有读取到配置结构";
+    markDirtyUI();
+    return;
+  }
+  const nav = el("div","group-nav");
+  nav.setAttribute("role","group");
+  nav.setAttribute("aria-label","设置分类");
+  form.append(nav);
+  for(const group of [...CFG_GROUPS,{id:"other",title:"其他"}]){
+    const keys = (group.keys || [...rest]).filter(k => rest.has(k));
+    if(!keys.length) continue;
+    const panel = el("div","fields");
+    panel.dataset.section = group.id;
+    panel.id = "group-" + group.id;
+    const button = el("button","",group.title);
+    button.dataset.sectionLink = group.id;
+    button.setAttribute("aria-controls",panel.id);
+    button.onclick = () => showGroup(group.id);
+    nav.append(button);
+    for(const k of keys){
+      const node = schema[k];
+      const field = buildControl(k,node,k,0);
+      panel.append(field);
+      rest.delete(k);
+    }
+    form.append(panel);
+  }
+  setupCookieMode();
+  showGroup($("group-" + currentGroup) ? currentGroup : nav.firstChild.dataset.sectionLink);
+  updateCfgState();
+  restoreDirty();
+}
 
 function getValue(path){
   let cur = CFG.values;
@@ -1353,8 +2008,16 @@ function markDirtyUI(){
   $("btnCfgReload").disabled = busy;
   $("btnCfgReset").disabled = !n || busy;
   $("cfgForm").inert = busy;
+  $("dirtyBadge").hidden = n === 0;
+  if(n) $("finishImport").hidden = true;
+  $all("[data-section-link]").forEach(button => {
+    const section = $("group-" + button.dataset.sectionLink);
+    const changed = [...section.querySelectorAll("[data-path]")].some(node => DIRTY.has(node.dataset.path));
+    button.classList.toggle("changed",changed);
+  });
 }
 function setDirty(path, value){
+  if($("cfgMsg").classList.contains("ok")) setMsg($("cfgMsg"),"");
   DIRTY.set(path, value);
   markDirtyUI();
 }
@@ -1394,7 +2057,14 @@ function fieldShell(path, node, key){
   return {
     field: field,
     head: head,
-    mount(control){ field.insertBefore(control, errText); },
+    mount(control){
+      const input = control.matches("input,textarea") ? control : control.querySelector("input,textarea");
+      if(input){
+        input.setAttribute("aria-label",node.description || key);
+        if(isSensitive(key)){ input.autocomplete = "off"; input.spellcheck = false; }
+      }
+      field.insertBefore(control, errText);
+    },
     note(text){
       const tip = el("div", "field-hint", text);
       field.insertBefore(tip, errText);
@@ -1638,7 +2308,7 @@ function buildListControl(path, node, key, depth){
 }
 
 // ==================== Cookie 导入方式（整段 / 分项，二选一）====================
-// 两组字段同时可填会让人以为都要加。这里做成互斥：选一组，另一组整体变灰。
+// 隐藏未选的字段组，切换时清空未提交的敏感内容。
 // 只是 UI 约束，不改后端语义——后端本来就是「有整段就优先用整段」。
 const COOKIE_JSON_PATH = "cookie_json";
 const COOKIE_PART_PATHS = [
@@ -1660,6 +2330,8 @@ function detectCookieMode(){
 
 function applyCookieMode(mode){
   CFG.cookieMode = (mode === "json") ? "json" : "parts";
+  const extra = $("moreFields");
+  if(extra) extra.hidden = CFG.cookieMode !== "parts";
   const jsonCtl = CTRL.get(COOKIE_JSON_PATH);
   if(jsonCtl && jsonCtl.setDisabled) jsonCtl.setDisabled(CFG.cookieMode !== "json");
   for(const path of COOKIE_PART_PATHS){
@@ -1667,10 +2339,9 @@ function applyCookieMode(mode){
     if(ctl && ctl.setDisabled) ctl.setDisabled(CFG.cookieMode !== "parts");
   }
   // 切走的那一组不许带着脏值被提交：用户看不见的字段不该悄悄生效。
-  if(CFG.cookieMode === "json"){
-    for(const path of COOKIE_PART_PATHS) clearDirtyFor(path);
-  }else{
-    clearDirtyFor(COOKIE_JSON_PATH);
+  for(const path of CFG.cookieMode === "json" ? COOKIE_PART_PATHS : [COOKIE_JSON_PATH]){
+    clearDirtyFor(path);
+    CTRL.get(path)?.set("");
   }
   markDirtyUI();
 }
@@ -1680,14 +2351,11 @@ function setupCookieMode(){
   if(!anchor || !arrayHasAnyControl()) return;
 
   const box = el("div", "field cookie-mode");
-  const head = el("div", "field-head");
-  head.appendChild(el("div", "field-label", "Cookie 导入方式"));
-  box.appendChild(head);
-  box.appendChild(el("div", "field-hint",
-    "二选一：整段 JSON 或分项填值。选中一组后，另一组会变灰不可编辑。"
-    + "切换不会清空另一侧已填的内容，但那一侧不会被提交。"));
+  box.append(el("h2","","导入华为登录信息"),
+    el("p","hint","在自己的电脑浏览器登录 health.cloud.huawei.com/TrainingCamp，确认能看到数据。用 Cookie-Editor 复制登录信息，选择一种方式填写，再点「保存设置」。"),
+    el("p","hint","分项至少同时填写 CASTGC 和 sid，或使用含两者的完整 JSON。切换导入方式将清空本次填写的 Cookie。保存会替换整套 Cookie，保留已有的账号密码。"));
   const row = el("div", "row");
-  for(const pair of [["json", "整段 JSON"], ["parts", "分项填值"]]){
+  for(const pair of [["parts", "分项填值"], ["json", "整段 JSON"]]){
     const label = document.createElement("label");
     const radio = document.createElement("input");
     radio.type = "radio";
@@ -1700,6 +2368,15 @@ function setupCookieMode(){
   }
   box.appendChild(row);
   anchor.parentNode.insertBefore(box, anchor);
+  const more = el("details");
+  more.id = "moreFields";
+  more.append(el("summary","","其他 Cookie（选填）"));
+  for(const key of COOKIE_PART_PATHS.slice(2)){
+    const field = anchor.parentNode.querySelector('[data-path="' + key + '"]');
+    if(field) more.append(field);
+    if(DIRTY.has(key) || hasValue(key)) more.open = true;
+  }
+  if(more.childElementCount > 1) anchor.parentNode.append(more);
 
   const mode = detectCookieMode();
   const picked = box.querySelector('input[value="' + mode + '"]');
@@ -1710,57 +2387,6 @@ function setupCookieMode(){
 function arrayHasAnyControl(){
   if(CTRL.get(COOKIE_JSON_PATH)) return true;
   return COOKIE_PART_PATHS.some(path => !!CTRL.get(path));
-}
-
-function renderConfig(){
-  const form = $("cfgForm");
-  form.replaceChildren();
-  CTRL.clear();
-  const schema = CFG.schema || {};
-  const schemaKeys = Object.keys(schema);
-  if(!schemaKeys.length){
-    form.appendChild(el("p", "hint", "没有拿到配置 schema，无法生成表单。点「重新读取」重试。"));
-    $("cfgState").textContent = "未读取（响应里没有 schema）";
-    markDirtyUI();
-    return;
-  }
-  const rendered = {};
-  for(const group of CFG_GROUPS){
-    const parts = group.parts || [{ keys: group.keys || [] }];
-    const card = el("div", "card");
-    form.appendChild(el("h2", "cfg-h2", group.title));
-    let count = 0;
-    for(const part of parts){
-      const keys = (part.keys || []).filter(k => Object.prototype.hasOwnProperty.call(schema, k));
-      if(!keys.length) continue;
-      if(part.title) card.appendChild(el("div", "part-title", part.title));
-      const wrap = el("div", "fields");
-      for(const k of keys){
-        const control = buildControl(k, schema[k], k, 0);
-        if(control){ wrap.appendChild(control); rendered[k] = true; count++; }
-      }
-      card.appendChild(wrap);
-    }
-    if(count) form.appendChild(card);
-    else form.removeChild(form.lastChild); // 去掉空标题
-  }
-  // 兜底：schema 里出现但上面 4 组没列到的 key 一个都不许丢。
-  const rest = schemaKeys.filter(k => !rendered[k]);
-  if(rest.length){
-    form.appendChild(el("h2", "cfg-h2", "其他"));
-    const card = el("div", "card");
-    const wrap = el("div", "fields");
-    for(const k of rest){
-      const control = buildControl(k, schema[k], k, 0);
-      if(control){ wrap.appendChild(control); rendered[k] = true; }
-    }
-    card.appendChild(wrap);
-    form.appendChild(card);
-  }
-  setupCookieMode();
-  updateCfgState();
-  markDirtyUI();
-  restoreDirty();
 }
 
 function restoreDirty(){
@@ -1879,7 +2505,13 @@ function markFieldError(path, message){
     if(parent && parent.markErr) parent.markErr(message);
   }
   const node = document.querySelector('.field[data-path="' + path + '"]');
-  if(node) node.scrollIntoView({ block: "center" });
+  if(node){
+    const section = node.closest("[data-section]");
+    if(section) showGroup(section.dataset.section);
+    const details = node.closest("details");
+    if(details) details.open = true;
+    node.scrollIntoView({block:"center"});
+  }
 }
 
 function handleSaveError(err){
@@ -1965,6 +2597,12 @@ async function saveConfig(){
     const d = (raw && typeof raw === "object") ? raw : {};
     if(!d.message && topMsg) d.message = topMsg;
     applySaved(d);
+    if(Object.keys(payload.values).some(isSensitive)){
+      $("finishImport").hidden = false;
+      justConnected = false;
+      loadCredentialsStatus(true);
+      loadLoginStatus(true);
+    }
   }catch(e){
     handleSaveError(e);
   }finally{
@@ -1985,15 +2623,12 @@ async function abandonDirty(){
 
 /* ---------- 事件绑定 ---------- */
 function bindAll(){
-  $all(".tab").forEach(btn => {
-    btn.addEventListener("click", () => switchTab(btn.getAttribute("data-tab")));
-  });
-
+  bindNavigation();
   $("btnOverview").onclick = doOverview;
   $("btnOverviewQuick").onclick = doOverview;
   $("btnRefresh").onclick = doRefresh;
   $("btnRepairAccountSwitch").onclick = doRepairAccountSwitch;
-  $("btnStatus").onclick = () => loadStatus(false);
+  $("btnStatus").onclick = refreshState;
   $("btnOvToggle").onclick = () => {
     const cards = $all("#overview .ovcard");
     if(!cards.length) return;
@@ -2019,27 +2654,6 @@ function bindAll(){
   $("btnClear").onclick = doClear;
 
   $("btnCfgSave").onclick = saveConfig;
-
-// ---------- 吸顶三层的高度同步 ----------
-// header 有 padding、tabs 可能有横向滚动条，高度在不同字号/主题/窄屏下都不一样。
-// 这里实测后写进 CSS 变量，tabs 与 savebar 的 top 跟着算，避免固定值错位。
-function syncStickyChromeMetrics(){
-  const root = document.documentElement;
-  const head = document.querySelector("header");
-  const tabs = document.getElementById("tabs");
-  if(head && head.offsetHeight) root.style.setProperty("--chrome-h", head.offsetHeight + "px");
-  if(tabs && tabs.offsetHeight) root.style.setProperty("--tabs-h", tabs.offsetHeight + "px");
-}
-syncStickyChromeMetrics();
-requestAnimationFrame(syncStickyChromeMetrics);
-window.addEventListener("resize", syncStickyChromeMetrics, {passive: true});
-if(typeof ResizeObserver === "function"){
-  const chromeObserver = new ResizeObserver(syncStickyChromeMetrics);
-  const headEl = document.querySelector("header");
-  const tabsEl = document.getElementById("tabs");
-  if(headEl) chromeObserver.observe(headEl);
-  if(tabsEl) chromeObserver.observe(tabsEl);
-}
   $("btnCfgReload").onclick = async () => {
     if(CFG.loading || CFG.saving) return;
     if(DIRTY.size && !await askBeforeChange("重新读取配置？", "读取成功后，当前未保存的内容将被服务器上的配置替换。", "重新读取")) return;
@@ -2051,6 +2665,7 @@ if(typeof ResizeObserver === "function"){
     const box = $("diagBox");
     const open = box.style.display === "none";
     box.style.display = open ? "block" : "none";
+    $("btnDiag").setAttribute("aria-expanded",String(open));
     $("btnDiag").textContent = open ? "收起详情" : "展开详情";
     renderDiag();
   };
@@ -2059,7 +2674,7 @@ if(typeof ResizeObserver === "function"){
     const summary = await selectMode(true);
     await probeBridgeScript();
     renderDiag(summary);
-    loadStatus(true);
+    await refreshState();
     toast("通道：" + DIAG.mode + "（" + summary + "）", "info");
   };
 }
@@ -2068,6 +2683,13 @@ if(typeof ResizeObserver === "function"){
 (async function(){
   bindAll();
   initTheme();
+  // 本地倒计时不产生网络流量。跨过有效期后重新评估可用的登录方式。
+  window.setInterval(() => {
+    if(!statusAvailable || !latestStatus?.token?.cached) return;
+    const expired = !flags().tokenValid && $("c_token").querySelector(".ok");
+    refreshTokenTime();
+    if(expired) syncGuide();
+  },15000);
 
   const summary = await selectMode(true);
   await probeBridgeScript();
